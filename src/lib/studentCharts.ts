@@ -103,10 +103,13 @@ export function highLow(pts: Pt[]): { hi: Pt; lo: Pt } | null {
  *  선은 마감가라 주 · 월 단위 선의 최고점은 그 사이 고점을 놓친다 — 실측 2026-11-29 엔비디아: 선의 점으로 재면 3개월 최고 대비 −37.1% 인데 1년은 −35.7%
  *  (1년 최고가 3개월 최고보다 낮다는 모순). 봉의 고가로 재면 짧은 창이 긴 창 안에 들어 있어 기간이 길수록 최고가 낮아질 수 없다 */
 export function holdingHigh(src: ChartSource | null | undefined, range: HoldRange): { v: number; date: string } | null {
-  const raw = (src?.ohlcCharts ?? {})[range === '3M' ? '1D' : range === '1Y' ? '1W' : '1M']
-  if (!Array.isArray(raw)) return null
+  // 긴 기간은 짧은 기간의 봉도 함께 본다(전부 그 기간 안의 실제 고가) — 월봉만 보면 상장 초기 고점이 빠질 수 있다
+  //   (실측 2026-11-29 스페이스X: 월봉 6개의 최고 176.42 < 주봉 26개의 최고 225.64 → 5년 최고가 1년 최고보다 낮게 나왔다)
+  const o = src?.ohlcCharts ?? {}
+  const arr = (k: string, last?: number): unknown[] => { const a = o[k]; return Array.isArray(a) ? (last ? a.slice(-last) : a) : [] }
+  const bars = range === '3M' ? arr('1D') : range === '1Y' ? [...arr('1D'), ...arr('1W', 53)] : [...arr('1D'), ...arr('1W'), ...arr('1M')]
   let hi: { v: number; date: string } | null = null
-  for (const c of (range === '1Y' ? raw.slice(-53) : raw) as { date?: unknown; high?: unknown }[]) {
+  for (const c of bars as { date?: unknown; high?: unknown }[]) {
     if (!c || typeof c.date !== 'string' || !fin(c.high) || c.high <= 0) continue
     if (!hi || c.high > hi.v) hi = { v: c.high, date: c.date }
   }

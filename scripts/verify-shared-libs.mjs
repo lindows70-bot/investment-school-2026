@@ -113,6 +113,9 @@ check('KST: UTC 2026-10-18 15:30 = 한국 10-19 · UTC 14:59 = 10-18', KST.kstDa
   } }
   check('차트: 기간 최고가 = 그 창 봉의 고가(3개월 일봉 · 1년 주봉 최근 53 · 5년 월봉) — 긴 기간의 최고가 짧은 기간보다 낮지 않다',
     SC.holdingHigh(hsrc, '3M').v === 130 && SC.holdingHigh(hsrc, '1Y').v === 130 && SC.holdingHigh(hsrc, '5Y').v === 300 && SC.holdingHigh({}, '1Y') === null)
+  // 상장한 지 얼마 안 된 종목 — 월봉에 초기 고점이 없어도 주봉의 고점을 5년 최고로 잡는다(스페이스X 실측: 월봉 최고 176.42 · 주봉 최고 225.64)
+  check('차트: 긴 기간은 짧은 기간의 봉도 함께 본다 — 월봉에 빠진 고점을 주봉에서',
+    SC.holdingHigh({ ohlcCharts: { '1D': [bar('2026-11-27', 150, 133)], '1W': [bar('2026-06-15', 225.64, 185), bar('2026-11-23', 150, 133)], '1M': [bar('2026-07-01', 176.42, 160)] } }, '5Y').v === 225.64)
   check('차트: 최고 대비 = 지금 ÷ 최고가 − 1(104 ÷ 130 = −20%) · 지금이 최고면 0 · 지금이 최고가보다 높게 나오면(자료 어긋남) null',
     Math.abs(SC.fromHighPct(104, 130) + 20) < 1e-9 && SC.fromHighPct(130, 130) === 0 && SC.fromHighPct(140, 130) === null && SC.fromHighPct(null, 130) === null)
   check('차트: 자료가 없으면 빈 선(지어내지 않는다)', SC.holdingSeries('US', null, '1Y').pts.length === 0 && SC.coinSeries(undefined, '3M').length === 0 && SC.holdingSeries('CRYPTO', { charts: {}, ohlcCharts: {} }, '3M').pts.length === 0)
