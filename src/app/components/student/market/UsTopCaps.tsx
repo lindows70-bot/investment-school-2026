@@ -30,10 +30,12 @@ function CapRow({ rank, s, row, range, loading }: { rank: number; s: UsMover; ro
   const period = periodChangePct(pts)
   const span = spanLabel(pts)
   return (
-    <li style={{ display: 'flex', alignItems: 'center', gap: SP.md, minWidth: 0, padding: `${SP.sm}px 0`, borderTop: rank > 1 ? `1px solid ${TK.border}` : 'none' }}>
+    // 줄 위 선은 모든 줄에 — 넓은 화면에선 두 단(1~5 · 6~10)이라 '첫 줄만 빼기'를 하면 둘째 단 맨 위만 선이 생긴다
+    <li style={{ display: 'flex', alignItems: 'center', gap: SP.md, minWidth: 0, padding: `${SP.sm}px 0`, borderTop: `1px solid ${TK.border}`, breakInside: 'avoid' }}>
+      {/* 왼쪽 칸 54% — 48% 에선 375 폭에서 '마이크로소프트'가 잘렸다(실측: 칸 149px) */}
       <Link href={`/s/stock/${encodeURIComponent(s.symbol)}?m=US&n=${encodeURIComponent(s.name)}`}
-        style={{ display: 'flex', alignItems: 'center', gap: SP.sm, flex: '0 1 220px', maxWidth: '48%', minWidth: 0, minHeight: 44, textDecoration: 'none' }}>
-        <span style={{ width: SP.xl, flexShrink: 0, fontSize: FS.tiny, color: TK.sub, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{rank}</span>
+        style={{ display: 'flex', alignItems: 'center', gap: SP.sm, flex: '0 1 220px', maxWidth: '54%', minWidth: 0, minHeight: 44, textDecoration: 'none' }}>
+        <span style={{ width: SP.lg, flexShrink: 0, fontSize: FS.tiny, color: TK.sub, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{rank}</span>
         <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
           {/* 이름만 말줄임 · 티커는 항상 보이게 */}
           <span style={{ display: 'flex', alignItems: 'baseline', minWidth: 0, fontSize: FS.body, fontWeight: 700, color: TK.slate100 }}>
@@ -90,7 +92,8 @@ export default function UsTopCaps({ us }: { us: JsonResult<UsBoardResp> }) {
       {view.kind === 'ok' && items.length === 0 && <span style={noteStyle()}>순위 목록이 비어 있어요.</span>}
       {prices.state === 'failed' && <FailRow text="가격과 흐름선을 못 가져왔어요." onRetry={prices.reload} retryLabel="미국 시가총액 순위 가격 다시 불러오기" />}
       {items.length > 0 && (
-        <ol aria-live="polite" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' }}>
+        // 폭 기준 두 단 — 한 단이 420px 를 채울 수 있을 때만 둘로(1~5위 왼쪽 · 6~10위 오른쪽). 한 단이면 1280 폭에서 흐름선이 758×64 로 납작해진다(실측)
+        <ol aria-live="polite" style={{ listStyle: 'none', margin: 0, padding: 0, columns: '420px 2', columnGap: SP.xl }}>
           {items.map((s, i) => <CapRow key={s.symbol} rank={i + 1} s={s} row={rowOf(s.symbol)} range={range} loading={waiting(prices.state)} />)}
         </ol>
       )}
