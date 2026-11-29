@@ -98,3 +98,24 @@ export function highLow(pts: Pt[]): { hi: Pt; lo: Pt } | null {
   for (const p of pts) { if (p.v > hi.v) hi = p; if (p.v < lo.v) lo = p }
   return hi.v === lo.v ? null : { hi, lo }
 }
+
+/** 주식 차트 기간의 최고가(장중 고가) — holdingSeries 와 같은 창의 봉에서(3개월 = 일봉 60 · 1년 = 주봉 최근 53 · 5년 = 월봉 60).
+ *  선은 마감가라 주 · 월 단위 선의 최고점은 그 사이 고점을 놓친다 — 실측 2026-11-29 엔비디아: 선의 점으로 재면 3개월 최고 대비 −37.1% 인데 1년은 −35.7%
+ *  (1년 최고가 3개월 최고보다 낮다는 모순). 봉의 고가로 재면 짧은 창이 긴 창 안에 들어 있어 기간이 길수록 최고가 낮아질 수 없다 */
+export function holdingHigh(src: ChartSource | null | undefined, range: HoldRange): { v: number; date: string } | null {
+  const raw = (src?.ohlcCharts ?? {})[range === '3M' ? '1D' : range === '1Y' ? '1W' : '1M']
+  if (!Array.isArray(raw)) return null
+  let hi: { v: number; date: string } | null = null
+  for (const c of (range === '1Y' ? raw.slice(-53) : raw) as { date?: unknown; high?: unknown }[]) {
+    if (!c || typeof c.date !== 'string' || !fin(c.high) || c.high <= 0) continue
+    if (!hi || c.high > hi.v) hi = { v: c.high, date: c.date }
+  }
+  return hi
+}
+
+/** 최고 대비(%) — 지금 가격이 그 최고가에서 얼마나 내려와 있나. 0 = 지금이 최고. 값이 없거나 지금이 최고가보다 높게 나오면(두 자료가 어긋남) null */
+export function fromHighPct(now: number | null | undefined, high: number | null | undefined): number | null {
+  if (!fin(now) || !fin(high) || now <= 0 || high <= 0) return null
+  const p = (now / high - 1) * 100
+  return p > 0.05 ? null : Math.min(0, p)
+}

@@ -10,7 +10,7 @@ import { usd, usdBig, pct, upDown } from '@/lib/studentFormat'
 import { viewOf, kstParts, ymdDot, type UsBoardResp } from '@/lib/marketScreen'
 import type { UsMover } from '@/lib/usMarketBoard'
 import type { MoverList } from '@/lib/krMarketBoard'
-import { HOLD_RANGES, holdingSeries, periodChangePct, spanLabel, type ChartSource, type HoldRange } from '@/lib/studentCharts'
+import { HOLD_RANGES, holdingSeries, periodChangePct, spanLabel, holdingHigh, fromHighPct, type ChartSource, type HoldRange } from '@/lib/studentCharts'
 import { useJson, type JsonResult, type JsonState } from '@/app/components/student/useJson'
 import { useInView } from '@/app/components/student/useInView'
 import { card, CardHead, FailRow, noteStyle } from '@/app/components/student/home/homeUi'
@@ -29,6 +29,11 @@ function CapRow({ rank, s, row, range, loading }: { rank: number; s: UsMover; ro
   const pts = row ? holdingSeries('US', row, range).pts : []
   const period = periodChangePct(pts)
   const span = spanLabel(pts)
+  // 최고 대비 — 이 선(고른 기간)의 최고점에서 지금까지(2026-11-29 사용자 요청: 투자자는 '고점에서 얼마나 빠졌나'를 본다)
+  //   선의 점이 아니라 그 기간 봉의 장중 최고가로 잰다 — 주 · 월 단위 선은 사이 고점을 놓쳐 '1년 최고가 3개월 최고보다 낮은' 모순이 생긴다(lib 주석)
+  const high = row ? holdingHigh(row, range) : null
+  const off = fromHighPct(price, high?.v)
+  const atHigh = off != null && Math.abs(off) < 0.05
   return (
     // 줄 위 선은 모든 줄에 — 넓은 화면에선 두 단(1~5 · 6~10)이라 '첫 줄만 빼기'를 하면 둘째 단 맨 위만 선이 생긴다
     <li style={{ display: 'flex', alignItems: 'center', gap: SP.md, minWidth: 0, padding: `${SP.sm}px 0`, borderTop: `1px solid ${TK.border}`, breakInside: 'avoid' }}>
@@ -62,6 +67,11 @@ function CapRow({ rank, s, row, range, loading }: { rank: number; s: UsMover; ro
             <span style={{ fontSize: FS.micro, color: TK.sub, textAlign: 'right', whiteSpace: 'nowrap' }}>
               {span}{period != null && <b style={{ marginLeft: SP.xs, fontSize: FS.tiny, color: upDown(period) }}>{pct(period)}</b>}
             </span>
+            {high != null && off != null && (
+              <span title={`이 기간 최고가 ${usd(high.v)}`} style={{ fontSize: FS.micro, color: TK.sub, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                {atHigh ? '지금이 이 기간 최고' : <>최고 대비<b style={{ marginLeft: SP.xs, fontSize: FS.tiny, color: upDown(off) }}>{pct(off)}</b></>}
+              </span>
+            )}
           </>
         ) : (
           <span style={{ ...noteStyle(), display: 'flex', alignItems: 'center', justifyContent: 'center', height: PLOT_H, textAlign: 'center' }}>
@@ -100,6 +110,7 @@ export default function UsTopCaps({ us }: { us: JsonResult<UsBoardResp> }) {
       {items.length > 0 && (
         <>
           <span style={noteStyle()}>회사 크기(시가총액)가 큰 순 · 미국 시장에 상장된 회사 · 선 색은 그 기간 등락(오르면 빨강 · 내리면 파랑) · 점선 = 기간 시작값</span>
+          <span style={noteStyle()}>최고 대비 = 고른 기간에 가장 높았던 가격(장중 최고가)에서 지금 가격이 얼마나 내려와 있는지예요.</span>
           {merged.length > 0 && <span style={noteStyle()}>{merged.map(m => `${m.name}(${(m.classes ?? []).join(' · ')})`).join(', ')} — 주식 종류가 여럿이라 합쳐서 한 줄로 셌어요.</span>}
           {hasAdr && <span style={noteStyle()}>ADR = 다른 나라 회사가 미국 시장에 올린 주식이에요.</span>}
           <span style={{ fontSize: FS.micro, color: TK.sub }}>순위 · 시가총액 = 네이버 해외 순위(기준 시각 표시 없음) · 가격 · 흐름선 = 야후 파이낸스</span>

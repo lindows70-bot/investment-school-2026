@@ -104,6 +104,17 @@ check('KST: UTC 2026-10-18 15:30 = 한국 10-19 · UTC 14:59 = 10-18', KST.kstDa
   check('차트: 평단 선은 최저의 절반~최고의 두 배 안일 때만(밖이면 선 하나가 흐름을 납작하게 만든다)', SC.avgInRange(120, line(60)) && SC.avgInRange(50, line(60)) && !SC.avgInRange(49, line(60)) && !SC.avgInRange(400, line(60)) && !SC.avgInRange(null, line(60)) && !SC.avgInRange(0, line(60)))
   const hl = SC.highLow([{ t: 1, v: 5 }, { t: 2, v: 9 }, { t: 3, v: 2 }, { t: 4, v: 9 }])
   check('차트: 최고·최저 점(같은 값이면 먼저 나온 점) · 평평하면 null', hl.hi.t === 2 && hl.lo.t === 3 && SC.highLow([{ t: 1, v: 5 }, { t: 2, v: 5 }]) === null)
+  // 최고 대비 — 봉의 장중 고가로(선의 마감가 점으로 재면 긴 기간의 최고가 짧은 기간보다 낮게 나올 수 있다)
+  const bar = (date, high, close) => ({ date, open: close, high, low: close, close })
+  const hsrc = { ohlcCharts: {
+    '1D': [bar('2026-11-25', 110, 100), bar('2026-11-26', 130, 105), bar('2026-11-27', 108, 104)],
+    '1W': [...Array.from({ length: 10 }, (_, k) => bar(`2025-0${(k % 9) + 1}-01`, 300, 90)), ...Array.from({ length: 52 }, () => bar('2026-06-01', 120, 100)), bar('2026-11-23', 130, 104)],
+    '1M': [bar('2022-01-01', 300, 90), bar('2026-11-01', 130, 104)],
+  } }
+  check('차트: 기간 최고가 = 그 창 봉의 고가(3개월 일봉 · 1년 주봉 최근 53 · 5년 월봉) — 긴 기간의 최고가 짧은 기간보다 낮지 않다',
+    SC.holdingHigh(hsrc, '3M').v === 130 && SC.holdingHigh(hsrc, '1Y').v === 130 && SC.holdingHigh(hsrc, '5Y').v === 300 && SC.holdingHigh({}, '1Y') === null)
+  check('차트: 최고 대비 = 지금 ÷ 최고가 − 1(104 ÷ 130 = −20%) · 지금이 최고면 0 · 지금이 최고가보다 높게 나오면(자료 어긋남) null',
+    Math.abs(SC.fromHighPct(104, 130) + 20) < 1e-9 && SC.fromHighPct(130, 130) === 0 && SC.fromHighPct(140, 130) === null && SC.fromHighPct(null, 130) === null)
   check('차트: 자료가 없으면 빈 선(지어내지 않는다)', SC.holdingSeries('US', null, '1Y').pts.length === 0 && SC.coinSeries(undefined, '3M').length === 0 && SC.holdingSeries('CRYPTO', { charts: {}, ohlcCharts: {} }, '3M').pts.length === 0)
 }
 
