@@ -248,6 +248,33 @@ const near = (a, b, eps = 1e-6) => a != null && b != null && Math.abs(a - b) <= 
   check('경계: 시총 정확히 3억 달러는 남기고, 상장 6일째는 거르고, 시총 없음은 소형주로', syn.items.length === 1 && syn.items[0].symbol === 'A' && syn.filtered.newListing === 1 && syn.filtered.smallCap === 1)
   check('원천 목록은 기준 시각이 없다 — marketStatus null(지어내지 않음)', r.marketStatus === null)
 
+  // 시가총액 순위 — 같은 회사의 주식 종류를 합친다(값은 2026-11-29 원천 실측 · 야후 회사 전체 시총: 알파벳 3.38조 · 버크셔 1.234조)
+  const OLD = '2000-01-01T00:00:00Z'
+  const capRows = [
+    { symbolCode: 'AAPL', englishCodeName: 'Apple Inc.', koreanCodeName: '애플', marketValue: '5210368534280', listedAt: OLD },
+    { symbolCode: 'AMZN', englishCodeName: 'Amazon.com Inc', koreanCodeName: '아마존닷컴', marketValue: '2747834706320', listedAt: OLD },
+    { symbolCode: 'GOOGL', englishCodeName: 'Alphabet Inc. Class A', koreanCodeName: '알파벳 Class A', marketValue: '1846356400000', listedAt: OLD },
+    { symbolCode: 'TSM', englishCodeName: 'Taiwan Semiconductor Manufacturing Company Limited ADR', koreanCodeName: 'TSMC ADR', marketValue: '1832588367699', listedAt: OLD },
+    { symbolCode: 'GOOG', englishCodeName: 'Alphabet Inc. Class C', koreanCodeName: '알파벳 Class C', marketValue: '1519942760000', listedAt: OLD },
+    { symbolCode: 'BRK B', englishCodeName: 'Berkshire Hathaway Inc Class B', koreanCodeName: '버크셔 해서웨이 Class B', marketValue: '815316250939', listedAt: OLD },
+    { symbolCode: 'PNAQ RT', englishCodeName: 'Pinnacle Acquisition Corp Rights', koreanCodeName: '피너클 권리', marketValue: '900000000000', listedAt: OLD },
+    { symbolCode: 'BRK A', englishCodeName: 'Berkshire Hathaway Inc Class A', koreanCodeName: '버크셔 해서웨이 Class A', marketValue: '419000000000', listedAt: OLD },
+  ]
+  const top3 = US.parseUsMovers(capRows, NOW, 3, { mergeClasses: true })
+  const goog = top3.items.find(i => i.symbol === 'GOOGL')
+  check('시가총액: 알파벳 A + C 를 합치면 아마존을 넘어 2위(따로 두면 3위 · 5위)', top3.items.map(i => i.symbol).join(',') === 'AAPL,GOOGL,AMZN')
+  check('시가총액: 합친 줄 = 두 종류의 합 · 이름에서 Class 를 뗀다 · 합친 심볼을 싣는다',
+    goog.marketCapUsd === 1846356400000 + 1519942760000 && goog.name === '알파벳' && goog.classes.join(',') === 'GOOGL,GOOG')
+  const all = US.parseUsMovers(capRows, NOW, 10, { mergeClasses: true })
+  const brk = all.items.find(i => i.symbol === 'BRK-B')
+  check('시가총액: BRK B 는 권리·유닛이 아니라 보통주 — BRK-B 로 싣고 A 를 더한다(권리 줄만 거른다)',
+    !!brk && brk.marketCapUsd === 815316250939 + 419000000000 && brk.classes.join(',') === 'BRK-B,BRK-A' && all.filtered.rightsUnits === 1 && all.items.length === 5)
+  check('시가총액: ADR 표시는 원천 이름에서(TSMC ADR) · 합치지 않은 줄엔 classes 가 없다',
+    all.items.find(i => i.symbol === 'TSM').adr === true && all.items.find(i => i.symbol === 'AAPL').adr === false && all.items.find(i => i.symbol === 'AAPL').classes === undefined)
+  const plain = US.parseUsMovers(capRows, NOW, 10)
+  check('합치기를 켜지 않으면 원천 순서 그대로(다른 순위는 주식 종류별로 본다)',
+    plain.items.map(i => i.symbol).join(',') === 'AAPL,AMZN,GOOGL,TSM,GOOG,BRK-B,BRK-A' && plain.items.every(i => i.classes === undefined))
+
   const spy = US.parseYahooIntraday(F.spy, Date.parse('2026-09-27T00:00:00Z'))
   check('SPY 771.35 · 전일 767.18 · +0.54%(previousClose 기준)', spy.price === 771.35 && spy.prevClose === 767.18 && Math.abs(spy.changePct - (771.35 / 767.18 - 1) * 100) < 1e-9)
   check('SPY 5분봉 79개 · 기준 시각 = regularMarketTime', spy.points.length === 79 && spy.asOf === new Date(F.spy.chart.result[0].meta.regularMarketTime * 1000).toISOString())

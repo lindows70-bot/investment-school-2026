@@ -19,39 +19,72 @@ export interface UsMover {
   listedAt: string | null
   industry: string | null
   fund: boolean   // 원천 업종이 '폐쇄형 펀드'(목록에 ETF 는 없지만 펀드가 섞인다)
+  adr: boolean    // 원천 이름이 'ADR' 로 끝난다 — 다른 나라 회사가 미국 시장에 올린 주식(TSMC ADR · SK하이닉스 ADR)
+  /** 주식 종류를 합친 줄에만 — 합친 심볼들(대표 먼저). marketCapUsd 는 이 종류들의 합이다 */
+  classes?: string[]
 }
 
-/** stock.naver.com/api/foreign/market/stock/global → 거른 뒤 limit 개. nowMs 는 상장 직후 판정 기준 */
+// 주식 종류 표기 — 원천 영문 이름 끝의 'Class A'('Alphabet Inc. Class A' · 'Berkshire Hathaway Inc Class B')
+const CLASS_RE = /\s+Class\s+[A-Z]$/i
+
+/** 같은 회사의 주식 종류(Class A · C …)를 한 줄로 — 원천 시총은 **종류별**이라 따로 두면 회사가 실제보다 작아 보인다.
+ *  실측 2026-11-29: 알파벳 A 1.846조 + C 1.520조 = 3.366조(야후의 회사 전체 3.38조와 일치) → 5위 · 10위가 아니라 4위다. 버크셔 B 0.815 + A 0.419 = 1.234조(야후 1.234조).
+ *  대표 = 먼저 나온(시총이 큰) 종류 — 가격 · 등락 · 심볼은 그 종류 것. 영문 이름에서 'Class X' 를 뗀 나머지가 통째로 같을 때만 같은 회사로 본다.
+ *  원천 목록 밖에 있는 종류는 더하지 못한다(그 줄은 이름에 'Class X' 가 남아 한 종류뿐임이 드러난다). 합친 뒤 시총 순으로 다시 줄 세운다 */
+export function mergeShareClasses(rows: UsMover[]): UsMover[] {
+  const out: UsMover[] = []
+  const at = new Map<string, number>()
+  for (const r of rows) {
+    const key = r.nameEng && CLASS_RE.test(r.nameEng) ? r.nameEng.replace(CLASS_RE, '').trim().toLowerCase() : null
+    const i = key == null ? undefined : at.get(key)
+    if (key == null || i === undefined) { if (key != null) at.set(key, out.length); out.push(r); continue }
+    const head = out[i]
+    out[i] = {
+      ...head, name: head.name.replace(CLASS_RE, ''),
+      marketCapUsd: (head.marketCapUsd ?? 0) + (r.marketCapUsd ?? 0),
+      classes: [...(head.classes ?? [head.symbol]), r.symbol],
+    }
+  }
+  return out.sort((a, b) => (b.marketCapUsd ?? 0) - (a.marketCapUsd ?? 0))
+}
+
+/** stock.naver.com/api/foreign/market/stock/global → 거른 뒤 limit 개. nowMs 는 상장 직후 판정 기준.
+ *  mergeClasses = 시가총액 순위용: 같은 회사의 주식 종류를 합쳐 다시 줄 세운 뒤 limit 개 */
 export function parseUsMovers(json: unknown, nowMs: number, limit = 10,
-  opts: { minCapUsd?: number; newListingDays?: number } = {}): MoverList<UsMover> | null {
+  opts: { minCapUsd?: number; newListingDays?: number; mergeClasses?: boolean } = {}): MoverList<UsMover> | null {
   if (!Array.isArray(json)) return null
   const minCap = opts.minCapUsd ?? US_MIN_CAP_USD
   const newDays = opts.newListingDays ?? US_NEW_LISTING_DAYS
   const filtered = { smallCap: 0, newListing: 0, rightsUnits: 0 }
   const items: UsMover[] = []
   for (const s of json as Record<string, unknown>[]) {
-    const symbol = typeof s?.symbolCode === 'string' ? s.symbolCode.trim() : null
-    if (!symbol) continue
-    // 'PNAQ RT'·'VACI U' — 스팩 권리·유닛·워런트는 보통주가 아니다(원천 심볼에 공백 + 접미사)
-    if (/\s/.test(symbol)) { filtered.rightsUnits++; continue }
+    const raw = typeof s?.symbolCode === 'string' ? s.symbolCode.trim() : null
+    if (!raw) continue
+    const nameEng = typeof s.englishCodeName === 'string' ? s.englishCodeName.trim() : null
+    const isClass = nameEng != null && CLASS_RE.test(nameEng)
+    // 'PNAQ RT'·'VACI U' — 스팩 권리·유닛·워런트는 보통주가 아니다(원천 심볼에 공백 + 접미사).
+    //   단 'BRK B'(Berkshire Hathaway Inc Class B)처럼 이름이 주식 종류로 끝나면 보통주다 — 전엔 버크셔가 권리·유닛으로 세어져 빠졌다
+    if (/\s/.test(raw) && !isClass) { filtered.rightsUnits++; continue }
+    const symbol = raw.replace(/\s+/g, '-')   // 'BRK B' → 'BRK-B'(앱의 시세 · 종목 화면이 쓰는 표기)
     const listedAt = typeof s.listedAt === 'string' ? s.listedAt : null
     const lt = listedAt ? Date.parse(listedAt) : NaN
     if (Number.isFinite(lt) && nowMs - lt < newDays * 86_400_000) { filtered.newListing++; continue }
     const cap = num(s.marketValue)
     if (cap == null || cap < minCap) { filtered.smallCap++; continue }
-    if (items.length >= limit) continue
+    if (!opts.mergeClasses && items.length >= limit) continue   // 합칠 땐 끝까지 모아야 뒤쪽 종류를 더할 수 있다
     const ex = (s.stockExchangeType as { code?: unknown } | undefined)?.code
     const industry = typeof s.reutersIndustryName === 'string' ? s.reutersIndustryName : null
     items.push({
       symbol,
       name: typeof s.koreanCodeName === 'string' && s.koreanCodeName ? s.koreanCodeName : symbol,
-      nameEng: typeof s.englishCodeName === 'string' ? s.englishCodeName : null,
+      nameEng,
       exchange: typeof ex === 'string' ? ex : null,
       price: num(s.closePrice ?? s.currentPrice), changePct: num(s.fluctuationsRatio),
       marketCapUsd: cap, listedAt, industry, fund: industry === '폐쇄형 펀드',
+      adr: nameEng != null && /\bADR$/i.test(nameEng),
     })
   }
-  return { items, scanned: (json as unknown[]).length, filtered, marketStatus: null }
+  return { items: opts.mergeClasses ? mergeShareClasses(items).slice(0, limit) : items, scanned: (json as unknown[]).length, filtered, marketStatus: null }
 }
 
 // ── SPY·QQQ 장중(야후 chart range=1d interval=5m) ──────────────────────────
@@ -100,10 +133,11 @@ const YF_H: HeadersInit = {
 
 export async function fetchUsMovers(kind: UsMoverKind, limit = 10): Promise<Part<MoverList<UsMover>>> {
   // 상승·하락 1~100위는 대부분 초소형주다(실측: 100개 중 3억 달러↑ 15개) — 100개를 받아 거른다
-  const size = kind === 'marketValue' ? 30 : 100
+  //   시가총액은 같은 회사의 주식 종류를 합친다 — 뒤쪽 종류(버크셔 A = 27위)까지 받아야 더할 수 있어 60개
+  const size = kind === 'marketValue' ? 60 : 100
   const r = await getJson(`https://stock.naver.com/api/foreign/market/stock/global?nation=usa&tradeType=ALL&orderType=${kind}&startIdx=0&pageSize=${size}`)
   if (!r.ok) return failPart(r.reason, SRC_MOVERS)
-  const p = parseUsMovers(r.json, Date.now(), limit)
+  const p = parseUsMovers(r.json, Date.now(), limit, { mergeClasses: kind === 'marketValue' })
   if (!p) return failPart('목록 형식이 다름', SRC_MOVERS)
   return okPart(p, null, SRC_MOVERS)   // 원천 목록에 기준 시각 필드가 없다
 }
