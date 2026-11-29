@@ -9,7 +9,7 @@ import {
 import { usSessionTtlMs } from '@/lib/marketBoardShared'
 import { boardCached } from '@/lib/marketBoardCache'
 
-const KEY = 'market-board-us-v1'   // 🗓️ 날짜 없는 키 — 미국 정규장 3분·그 밖 30분
+const KEY = 'market-board-us-v2'   // v2(2026-11-29): 시가총액 순위가 같은 회사의 주식 종류를 합친다(classes · adr 필드 · BRK-B) · 🗓️ 날짜 없는 키 — 미국 정규장 3분·그 밖 30분
 
 async function build() {
   const [spy, qqq, movers] = await Promise.all([
