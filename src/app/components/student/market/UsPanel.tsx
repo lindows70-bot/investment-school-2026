@@ -10,6 +10,7 @@ import type { MoverList } from '@/lib/krMarketBoard'
 import { useJson, type JsonResult } from '@/app/components/student/useJson'
 import { card, CardHead, noteStyle } from '@/app/components/student/home/homeUi'
 import { ChipRow, StockRow, MoreToggle, Pending, LinePlot } from './marketUi'
+import UsTopCaps from './UsTopCaps'
 
 const ETFS: { sym: 'SPY' | 'QQQ'; desc: string }[] = [
   { sym: 'SPY', desc: '미국 큰 회사 500곳(S&P 500)을 따라가는 ETF' },
@@ -97,6 +98,8 @@ export default function UsPanel() {
         </div>
         <span style={noteStyle()}>야후 파이낸스 5분 봉 · 미국 정규장은 한국 시각 밤~새벽이에요</span>
       </section>
+      {/* 시가총액 1~10위 + 줄마다 흐름선(2026-11-29 사용자 요청) — 아래 '눈에 띈 종목 › 시가총액'과 같은 응답을 쓴다 */}
+      <UsTopCaps us={us} />
       <UsMovers us={us} />
     </>
   )
