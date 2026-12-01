@@ -22,11 +22,13 @@ function useWidth<E extends HTMLElement>(): [React.RefObject<E | null>, number] 
 const DASH_KR = '6 5'
 const LABEL_GAP = 16
 
-/** 끝 이름표가 겹치지 않게 아래로 민다(위에서부터 차례로) */
-function spread<T extends { y: number }>(items: T[]): (T & { ly: number })[] {
+/** 끝 이름표가 겹치지 않게 아래로 민다(위에서부터 차례로). maxY 를 넘으면 아래에서부터 위로 되민다 —
+ *  안 그러면 아래쪽에 몰린 이름표가 그림 밖으로 나갔다(375 실측: 레이스 90.4 · 65.9) */
+function spread<T extends { y: number }>(items: T[], maxY = Infinity): (T & { ly: number })[] {
   const s = [...items].sort((a, b) => a.y - b.y)
   const out: (T & { ly: number })[] = []
   for (const it of s) { const prev = out[out.length - 1]; out.push({ ...it, ly: prev && it.y - prev.ly < LABEL_GAP ? prev.ly + LABEL_GAP : it.y }) }
+  for (let i = out.length - 1; i >= 0; i--) out[i].ly = Math.min(out[i].ly, i === out.length - 1 ? maxY : out[i + 1].ly - LABEL_GAP)
   return out
 }
 
@@ -45,7 +47,7 @@ export function RaceChart({ rows }: { rows: ChartRow[] }) {
   const y = (v: number) => YT + (vmax - v) / (vmax - vmin || 1) * (YB - YT)
   const ticks: number[] = []
   for (let v = vmin; v <= vmax + 1e-9; v += step) ticks.push(v)
-  const ends = spread(series.map(s => ({ s, y: y(s.race[s.race.length - 1]) })))
+  const ends = spread(series.map(s => ({ s, y: y(s.race[s.race.length - 1]) })), H - 20)
   return (
     <div ref={ref} style={{ width: '100%', minWidth: 0 }}>
       {w > 0 && series.length > 0 && (
@@ -89,7 +91,7 @@ export function RotationMap({ rows }: { rows: ChartRow[] }) {
   const px = (v: number) => cx + s(v) / LIM * hw, py = (v: number) => cy - s(v) / LIM * hh
   const ticks = [-20, -5, 0, 5, 20]
   const q = (wx: 'sun' | 'clear' | 'fade' | 'rain') => `${WEATHER_KO[wx]} · ${WEATHER_ROLE[wx]}`
-  const placed = spread(pts.map(r => { const t = r.trail[r.trail.length - 1] as [number, number]; return { r, x: px(t[0]), y: py(t[1]), t } }))
+  const placed = spread(pts.map(r => { const t = r.trail[r.trail.length - 1] as [number, number]; return { r, x: px(t[0]), y: py(t[1]), t } }), B - 4)
   return (
     <div ref={ref} style={{ width: '100%', minWidth: 0 }}>
       {w > 0 && (
