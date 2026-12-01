@@ -20,18 +20,18 @@ const SLOW_LABEL: Record<Period, string> = { w1: '1주', m1: '4주', m3: '13주'
 
 /** 자산 구분색(토큰만 · 색각 구분 검사 통과 — docs/six-assets) · 한국 쪽은 같은 자산 색의 점선 */
 const COLOR: Record<RowKey, string> = {
-  stock: TK.purple500, bond: TK.teal400, reit: TK.pink500, apt: TK.pink500, commodity: TK.lime400,
+  krstock: TK.purple500, stock: TK.purple500, bond: TK.teal400, reit: TK.pink500, apt: TK.pink500, commodity: TK.lime400,
   gold: TK.yellow500, silver: TK.slate300, crypto: TK.btcOrange, dxy: TK.slate200, usdkrw: TK.slate200,
 }
 const TILES: { name: string; rows: RowKey[]; foot: FootKey | null; note?: string }[] = [
-  { name: '주식', rows: ['stock'], foot: 'kospi' },
+  { name: '주식', rows: ['krstock', 'stock'], foot: null, note: '코스피는 한국 시간, 미국 주식은 뉴욕 시간 마감 기준이에요(날짜가 하루 다를 수 있어요)' },
   { name: '채권', rows: ['bond'], foot: 'ktb10' },
   { name: '부동산', rows: ['apt', 'reit'], foot: 'aptSeoul' },
   { name: '원자재', rows: ['commodity', 'gold', 'silver'], foot: 'wti' },
   { name: '암호화폐', rows: ['crypto'], foot: 'upbitBtc' },
   { name: '외환', rows: ['usdkrw', 'dxy'], foot: null, note: '원/달러가 내리면 = 원화 강세(한국에서 달러를 싸게 산다)' },
 ]
-const CHART_KEYS: RowKey[] = ['stock', 'bond', 'reit', 'apt', 'commodity', 'crypto', 'dxy', 'usdkrw']   // 금 · 은은 카드에만(선 10개면 레이스가 읽히지 않는다)
+const CHART_KEYS: RowKey[] = ['krstock', 'stock', 'bond', 'reit', 'apt', 'commodity', 'crypto', 'dxy', 'usdkrw']   // 금 · 은은 카드에만(선 10개면 레이스가 읽히지 않는다)
 const WEB_SHORT: Partial<Record<RowKey, string>> = { stock: '주식', crypto: '비트코인', commodity: '원자재', bond: '채권', dxy: '달러', reit: '리츠' }
 
 const ok = <T,>(p: Part<T> | undefined): T | null => (p && p.ok ? p.data : null)
@@ -115,7 +115,7 @@ export default function SixAssetsPanel() {
     const r = row(k); if (!r) return []
     return [{ key: k, name: r.name, color: COLOR[k], kr: !!r.kr, race: r.race, trail: r.trail, m3Name: r.slow ? '13주' : '3달', m1Name: r.slow ? '4주' : '1달' }]
   })
-  const asOfUs = row('stock')?.lastDate, asOfApt = row('apt')?.lastDate
+  const asOfUs = row('stock')?.lastDate, asOfKr = row('krstock')?.lastDate, asOfApt = row('apt')?.lastDate
   const hereOf = (q: string) => [season?.us === q ? '미국' : null, season?.kr === q ? '한국' : null].filter(Boolean).join(' · ')
   const krClock = season && season.kr !== 'shoulder' ? CLOCK[season.kr] : null
 
@@ -189,7 +189,7 @@ export default function SixAssetsPanel() {
             <>
               <span style={noteStyle()}>최근 {corr.days}거래일({corr.from?.slice(5).replace('-', '/')}~{corr.to?.slice(5).replace('-', '/')}) 하루 등락의 상관 · 실선 = 같이 · 점선 = 반대로 · 0.4 이상만 그렸어요</span>
               <RelationWeb pairs={corr.pairs} names={d.names} colors={COLOR} short={WEB_SHORT} />
-              <span style={noteStyle()}>한국 아파트는 주간 지수라 하루 단위 관계를 잴 수 없어 이 그림엔 없어요.</span>
+              <span style={noteStyle()}>한국 아파트는 주간 지수, 코스피는 장이 열리는 시간이 미국과 달라 하루 단위로 짝지으면 어긋나서 이 그림엔 없어요.</span>
               <details style={{ borderTop: `1px solid ${TK.border}`, paddingTop: SP.sm }}>
                 <summary style={{ fontSize: FS.tiny, color: TK.slate300, minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer' }}>모든 짝 {corr.pairs.length}개 보기</summary>
                 <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: `0 ${SP.lg}px` }}>
@@ -271,7 +271,7 @@ export default function SixAssetsPanel() {
       )}
 
       <footer style={{ display: 'flex', flexDirection: 'column', gap: SP.xs, fontSize: FS.micro, color: TK.sub }}>
-        <span>기준 — 미국 {asOfUs ?? '—'} 마감 · 아파트 {asOfApt ? `${asOfApt.replace('-', '년 ')}주` : '—'} · 금 · 은 = 온스당 선물 가격 · 원/달러 = 야후 파이낸스</span>
+        <span>기준 — 미국 {asOfUs ?? '—'} 마감 · 코스피 {asOfKr ?? '—'} · 아파트 {asOfApt ? `${asOfApt.replace('-', '년 ')}주` : '—'} · 금 · 은 = 온스당 선물 가격 · 원/달러 = 야후 파이낸스</span>
         <span>원천 — 야후 파이낸스(미국 · 비트코인 · 달러 인덱스 · 원/달러 · 금 · 은 · 원유) · 네이버(코스피 · 국고채 ETF) · 업비트(원화 비트코인) · 한국부동산원(주간 아파트 매매지수) · 앱 4계절 내비게이터</span>
       </footer>
     </div>

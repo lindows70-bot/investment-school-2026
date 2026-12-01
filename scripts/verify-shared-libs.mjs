@@ -369,12 +369,14 @@ check('KST: UTC 2026-10-18 15:30 = 한국 10-19 · UTC 14:59 = 10-18', KST.kstDa
   // 문장 — 2026-12-01 실측 값으로
   const NM = { stock: '미국 주식', bond: '미국 장기국채', reit: '미국 리츠', apt: '한국 아파트', commodity: '종합 원자재', gold: '금', silver: '은', crypto: '비트코인', dxy: '달러 인덱스', usdkrw: '원/달러' }
   const L = (key, m3, m1, y1, slow) => ({ key, name: NM[key], m3, m1, y1, slow, weather: SA.weatherOf(m3, m1, slow) })
-  const rows = { stock: L('stock', -4.4, -3, 7.2), bond: L('bond', -1.2, -0.4, -9.6), reit: L('reit', -1.3, 1.3, 4.2), apt: L('apt', 1, 0.2, 3.8, true), commodity: L('commodity', -6.2, -12.6, 27.4), crypto: L('crypto', -21.4, -22.3, -29.5), dxy: L('dxy', 4.5, 2.3, 4.8), usdkrw: L('usdkrw', -3.5, -1, -9.6) }
+  NM.krstock = '한국 주식'
+  const rows = { krstock: L('krstock', -22.7, -7.8, 34.8), stock: L('stock', -4.4, -3, 7.2), bond: L('bond', -1.2, -0.4, -9.6), reit: L('reit', -1.3, 1.3, 4.2), apt: L('apt', 1, 0.2, 3.8, true), commodity: L('commodity', -6.2, -12.6, 27.4), crypto: L('crypto', -21.4, -22.3, -29.5), dxy: L('dxy', 4.5, 2.3, 4.8), usdkrw: L('usdkrw', -3.5, -1, -9.6) }
   const hl = SA.headlineOf(Object.values(rows))
   check('오늘의 한 줄: 맑음 줄과 비 줄의 이름을 데이터에서', hl.startsWith('맑은 곳은 한국 아파트 · 달러 인덱스') && hl.includes('비트코인') && hl.endsWith('쪽은 비가 와요'), hl)
   const hs = SA.buildHints(rows, 'inflation', [{ a: 'stock', b: 'crypto', r: 0.73 }, { a: 'stock', b: 'bond', r: -0.2 }], NM)
   const tag = t => hs.find(h => h.tag === t)?.text ?? ''
   check('힌트: 달러 — 날씨가 다르면 대비 · 1년 원/달러 −9.6%는 "싸졌어요" · 받침 따라 예요/이에요', tag('달러').includes('원/달러)는 비예요') && tag('달러').includes('9.6% 싸졌어요'), tag('달러'))
+  check('힌트: 주식 — 한국(코스피)과 미국을 나란히 · 1년도 함께', tag('주식').startsWith('한국 주식(코스피)은 비(3달 −22.7% · 1달 −7.8%), 미국 주식은 비') && tag('주식').includes('둘이 같은 날씨') && tag('주식').includes('1년은 한국 +34.8% · 미국 +7.2%'), tag('주식'))
   check('힌트: 부동산 — 리츠 갬 · 아파트 맑음(13주 · 4주로 적는다)', tag('부동산').includes('미국 리츠는 갬') && tag('부동산').includes('한국 아파트는 맑음(13주 +1.0% · 4주 +0.2%)'), tag('부동산'))
   check('힌트: 계절 — 미국 여름 → 교과서 원자재 · 지금 비라 갈리는 때', tag('계절').includes('여름이라 교과서는 원자재 편') && tag('계절').includes('갈리는 때'), tag('계절'))
   check('힌트: 숫자 뒤 으로/로 — 칠삼(+0.73) 으로 · 영(+0.40) 으로 · 칠(+0.47) 로 · 이(−0.42) 로', SA.roAfterNumber('+0.73') === '으로' && SA.roAfterNumber('+0.40') === '으로' && SA.roAfterNumber('+0.47') === '로' && SA.roAfterNumber('−0.42') === '로')

@@ -11,8 +11,8 @@ export const WEATHER_ROLE: Record<Weather, string> = { sun: '주도', clear: '�
 export const FLAT_M3 = 2
 export const FLAT_M1 = 1
 
-export type RowKey = 'stock' | 'bond' | 'reit' | 'apt' | 'commodity' | 'gold' | 'silver' | 'crypto' | 'dxy' | 'usdkrw'
-export type FootKey = 'kospi' | 'ktb10' | 'aptSeoul' | 'wti' | 'upbitBtc'
+export type RowKey = 'krstock' | 'stock' | 'bond' | 'reit' | 'apt' | 'commodity' | 'gold' | 'silver' | 'crypto' | 'dxy' | 'usdkrw'
+export type FootKey = 'ktb10' | 'aptSeoul' | 'wti' | 'upbitBtc'
 
 /** 한 줄(그래프 · 지도에 오르는 계열). unit 은 가격 표시 방법, slow = 주간 지수(1달 = 4주 · 3달 = 13주, 흐림 기준 없음) */
 export interface SixRow {
@@ -171,6 +171,11 @@ export function buildHints(rows: Partial<Record<RowKey, RowLite>>, usQuad: Quadr
   const out: SixHint[] = []
   const W = (r: RowLite) => (r.weather ? WEATHER_KO[r.weather] : '')
   const iy = (w: string) => `${w}${josa(w, '이에요', '예요')}`
+
+  const ks = rows.krstock, us = rows.stock
+  if (ks?.weather && us?.weather && ks.m1 != null && ks.m3 != null && us.m1 != null && us.m3 != null) {
+    out.push({ tag: '주식', text: `한국 주식(코스피)은 ${W(ks)}(3달 ${pctText(ks.m3)} · 1달 ${pctText(ks.m1)}), 미국 주식은 ${W(us)}(3달 ${pctText(us.m3)} · 1달 ${pctText(us.m1)})${ks.weather === us.weather ? ' — 둘이 같은 날씨예요.' : ' — 같은 주식도 나라마다 날씨가 달라요.'}${ks.y1 != null && us.y1 != null ? ` 1년은 한국 ${pctText(ks.y1)} · 미국 ${pctText(us.y1)}.` : ''}` })
+  }
 
   const dxy = rows.dxy, krw = rows.usdkrw
   if (dxy?.weather && krw?.weather && dxy.m1 != null && krw.m1 != null) {

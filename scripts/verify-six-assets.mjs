@@ -47,6 +47,20 @@ for (const [k, p] of Object.entries(d.rows)) {
   if (r.race && r.y1 != null) check(`${r.name} — 레이스 끝 = 100 + 1년 등락`, near(r.race[r.race.length - 1], 100 + r.y1, 0.15), `${r.race[r.race.length - 1]} vs ${100 + r.y1}`)
 }
 
+// 한국 주식(코스피) — 네이버 일봉(앱과 같은 원천)에서 같은 끝 날짜로 다시
+{
+  const p = d.rows.krstock
+  if (!p?.ok) check('한국 주식 — 줄이 있다', false, p?.reason ?? '없음')
+  else {
+    const r = p.data
+    const xml = new TextDecoder('euc-kr').decode(await (await fetch('https://fchart.stock.naver.com/sise.nhn?symbol=KOSPI&timeframe=day&count=480&requestType=0', { signal: AbortSignal.timeout(30_000) })).arrayBuffer())
+    const pts = Array.from(xml.matchAll(/data="([^"]+)"/g)).map(m => m[1].split('|')).filter(x => x.length >= 6 && +x[4] > 0).map(x => ({ d: `${x[0].slice(0, 4)}-${x[0].slice(4, 6)}-${x[0].slice(6, 8)}`, v: +x[4] }))
+    const mine = { w1: ret(pts, r.lastDate, 7), m1: ret(pts, r.lastDate, 30), m3: ret(pts, r.lastDate, 91), y1: ret(pts, r.lastDate, 365) }
+    const bad = ['w1', 'm1', 'm3', 'y1'].filter(x => !near(r[x], mine[x] == null ? null : Math.round(mine[x] * 10) / 10, 0.15))
+    check(`한국 주식(코스피) — 기간 등락 4종이 네이버에서 다시 잰 값과 같다(끝 ${r.lastDate})`, bad.length === 0, bad.map(x => `${x} 앱 ${r[x]} · 원천 ${mine[x]?.toFixed(2)}`).join(' / '))
+  }
+}
+
 // 한국 아파트 = 앱 주간 지수 화면 값(같은 원천 · 같은 계산)
 const re = await getJson(`${APP}/api/re-weekly`, PROD_HEADERS)
 const nat = re.regions.find(x => x.name === '전국'), apt = d.rows.apt?.ok ? d.rows.apt.data : null

@@ -20,7 +20,7 @@ import {
 } from '@/lib/sixAssets'
 
 /** 응답 내용이 바뀌면 올린다(필드 추가 · 문구 변경 포함) — 날짜 없는 키 */
-const KEY = 'six-assets-v1'
+const KEY = 'six-assets-v2'   // v2(2026-12-01): 한국 주식(코스피) 줄 추가 · 카드 아래 코스피 한 줄 제거 · 주식 힌트
 
 export interface SixAssetsResp {
   rows: Record<RowKey, Part<SixRow>>
@@ -34,7 +34,7 @@ export interface SixAssetsResp {
 }
 
 const NAMES: Record<RowKey, string> = {
-  stock: '미국 주식', bond: '미국 장기국채', reit: '미국 리츠', apt: '한국 아파트', commodity: '종합 원자재',
+  krstock: '한국 주식', stock: '미국 주식', bond: '미국 장기국채', reit: '미국 리츠', apt: '한국 아파트', commodity: '종합 원자재',
   gold: '금', silver: '은', crypto: '비트코인', dxy: '달러 인덱스', usdkrw: '원/달러',
 }
 // 야후(미국 세션 기준으로 완성 봉만) — 원/달러 · 금 · 은 · 비트코인도 같은 기준일에 맞춘다
@@ -52,13 +52,13 @@ async function candles(ticker: string, market: 'US' | 'KR'): Promise<DPt[]> {
   return toPts(dropIncompleteBar(cs, market))
 }
 
-function rowOf(key: RowKey, rep: string, unit: SixRow['unit'], pts: DPt[], extra: Partial<SixRow> = {}): Part<SixRow> {
-  if (pts.length < MIN_BARS) return failPart(`일봉 ${pts.length}개`, SRC_Y)
+function rowOf(key: RowKey, rep: string, unit: SixRow['unit'], pts: DPt[], extra: Partial<SixRow> = {}, src = SRC_Y): Part<SixRow> {
+  if (pts.length < MIN_BARS) return failPart(`일봉 ${pts.length}개`, src)
   const r = periodReturns(pts), last = pts[pts.length - 1]
   return okPart<SixRow>({
     key, name: NAMES[key], rep, unit, last: last.v, lastDate: last.d, ...r,
     weather: weatherOf(r.m3, r.m1), race: weeklyRace(pts), trail: trailOf(pts), ...extra,
-  }, last.d, SRC_Y)
+  }, last.d, src)
 }
 
 async function build() {
@@ -91,6 +91,8 @@ async function build() {
   }
 
   const rows: Record<RowKey, Part<SixRow>> = {
+    // 한국 주식 = 코스피 지수(네이버 · 완성 봉은 NXT 20:00 KST 뒤) — 사용자 요청(2026-12-01 "미국주식뿐 아니라 한국주식도")
+    krstock: rowOf('krstock', '코스피', 'index', K.kospi, { kr: true }, SRC_N),
     stock: rowOf('stock', 'S&P500 (SPY)', 'usd', P.stock),
     bond: rowOf('bond', 'TLT', 'usd', P.bond),
     reit: rowOf('reit', 'VNQ', 'usd', P.reit),
@@ -111,7 +113,6 @@ async function build() {
   }
   const up: DPt[] = (upbit ?? []).map(x => ({ d: x.candle_date_time_kst.slice(0, 10), v: x.trade_price })).filter(x => x.v > 0).sort((a, b) => a.d.localeCompare(b.d))
   const foot: Record<FootKey, Part<SixFoot>> = {
-    kospi: footOf('kospi', '한국 코스피', K.kospi, 'index', SRC_N),
     ktb10: footOf('ktb10', '한국 국고채10년(KOSEF)', K.ktb10, 'krw', SRC_N),
     aptSeoul,
     wti: footOf('wti', 'WTI 원유', P.wti, 'usd', SRC_Y),
