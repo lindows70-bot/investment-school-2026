@@ -4,6 +4,7 @@
 import { NextResponse } from 'next/server'
 import { getTechCandles } from '@/lib/techChartData'
 import { getCache, setCache } from '@/lib/appCache'
+import { pearson } from '@/lib/assetCorr'   // 📐 상관 공식 SSOT(2026-12-01 — 6대 자산 현황판과 같은 계산)
 import { kstDate } from '@/lib/kst'   // 🕒 한국 달력일 SSOT(2026-10-19 — 파일마다 복제돼 있던 한 줄을 모았다)
 
 export const dynamic = 'force-dynamic'
@@ -46,22 +47,6 @@ const AXES: CorrAxis[] = [
   { key: 'btc', name: '비트코인', ticker: 'BTC-USD', emoji: '₿', role: '고변동 위험자산' },
 ]
 
-/** 피어슨 상관 — 표본 20 미만이면 null */
-function pearson(x: number[], y: number[]): number | null {
-  const n = Math.min(x.length, y.length)
-  if (n < 20) return null
-  let sx = 0, sy = 0
-  for (let i = 0; i < n; i++) { sx += x[i]; sy += y[i] }
-  const mx = sx / n, my = sy / n
-  let cov = 0, vx = 0, vy = 0
-  for (let i = 0; i < n; i++) {
-    const dx = x[i] - mx, dy = y[i] - my
-    cov += dx * dy; vx += dx * dx; vy += dy * dy
-  }
-  if (vx <= 0 || vy <= 0) return null
-  const r = cov / Math.sqrt(vx * vy)
-  return Math.max(-1, Math.min(1, r))
-}
 
 export async function GET(req: Request) {
   const cacheKey = `correlation-radar-v2:${kstDate()}`
