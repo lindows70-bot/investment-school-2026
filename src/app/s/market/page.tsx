@@ -21,10 +21,12 @@ import CoinPanel from '@/app/components/student/market/CoinPanel'
 import CoinCharts from '@/app/components/student/market/CoinCharts'
 import FearGreedYear from '@/app/components/student/market/FearGreedYear'
 import FxTrendCard from '@/app/components/student/market/FxTrendCard'
+import SixAssetsPanel from '@/app/components/student/market/SixAssetsPanel'
 
-type Tab = 'kr' | 'us' | 'coin'
-const TABS: { key: Tab; label: string }[] = [{ key: 'kr', label: '국내' }, { key: 'us', label: '미국' }, { key: 'coin', label: '코인' }]
-const parseTab = (v: string | null): Tab => (v === 'us' || v === 'coin' ? v : 'kr')
+type Tab = 'kr' | 'us' | 'coin' | 'six'
+// '6대 자산'(2026-12-01 사용자 요청 · docs/six-assets) — 주식 · 채권 · 부동산 · 원자재 · 암호화폐 · 외환을 한 판에서 비교
+const TABS: { key: Tab; label: string }[] = [{ key: 'kr', label: '국내' }, { key: 'us', label: '미국' }, { key: 'coin', label: '코인' }, { key: 'six', label: '6대 자산' }]
+const parseTab = (v: string | null): Tab => (v === 'us' || v === 'coin' || v === 'six' ? v : 'kr')
 
 // 폰이 기본, 769px↑ 만 덮어쓴다 — 기본값 + min-width 하나라 두 조건이 정확한 여집합이다
 const CSS = `
@@ -72,6 +74,7 @@ function MarketScreen() {
       {opened.includes('us') && <div style={panel('us')}><UsPanel /></div>}
       {/* 코인 탭 = 주요 코인 차트(위) + 눈에 띈 종목 순위(아래) — 전엔 순위표만 있어 비트코인·리플 차트를 볼 수 없었다(2026-11-14 사용자 요청) */}
       {opened.includes('coin') && <div style={panel('coin')}><CoinCharts /><CoinPanel /></div>}
+      {opened.includes('six') && <div style={panel('six')}><SixAssetsPanel /></div>}
 
       {/* 세 탭 공통 — 공포·탐욕(국내·미국 탭은 미국 주식, 코인 탭은 코인이 먼저) · 환율 추이 */}
       <div ref={ovRefB} className="mk-two">
