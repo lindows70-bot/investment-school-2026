@@ -6,7 +6,7 @@ import Module from 'node:module'
 
 const ROOT = 'C:/Users/lindo/investment-school-portfolio'
 const OUT = `${ROOT}/.bt-shared-libs`
-const LIBS = ['googleNews', 'upbit', 'assetRoleRules', 'classifyAsset', 'assetClassifier', 'chunkReload', 'fred', 'kst', 'studentCharts', 'capexCash', 'crisisSignal', 'usMargin', 'leverageLevel', 'fedModel', 'vixHistory', 'guru13fParse', 'guru13fTickers', 'bottomSignals']
+const LIBS = ['googleNews', 'upbit', 'assetRoleRules', 'classifyAsset', 'assetClassifier', 'chunkReload', 'fred', 'kst', 'studentCharts', 'capexCash', 'crisisSignal', 'usMargin', 'leverageLevel', 'fedModel', 'vixHistory', 'guru13fParse', 'guru13fTickers', 'bottomSignals', 'assetCorr', 'sixAssets']
 
 writeFileSync(`${ROOT}/.bt-shared-libs.tsconfig.json`, JSON.stringify({
   extends: `${ROOT}/tsconfig.json`,
@@ -38,6 +38,8 @@ const VX = require(`${OUT}/lib/vixHistory.js`)
 const BS = require(`${OUT}/lib/bottomSignals.js`)
 const GP = require(`${OUT}/lib/guru13fParse.js`)
 const GT = require(`${OUT}/lib/guru13fTickers.js`)
+const AC = require(`${OUT}/lib/assetCorr.js`)
+const SA = require(`${OUT}/lib/sixAssets.js`)
 
 let fails = 0
 const check = (name, ok, extra = '') => { console.log(`${ok ? '✅' : '❌'} ${name}${extra ? ' — ' + extra : ''}`); if (!ok) fails++ }
@@ -320,5 +322,67 @@ check('KST: UTC 2026-10-18 15:30 = 한국 10-19 · UTC 14:59 = 10-18', KST.kstDa
   check('13F 티커: 알맹이가 통째로 같을 때만 — 블록(XYZ)과 H&R 블록(HRB)은 다른 회사 · ETF 여럿을 담는 신탁 이름은 비워 둔다 · 모르는 회사는 null',
     tk('Block Inc') === 'XYZ' && tk('BLOCK H & R INC') === 'HRB' && tk('ISHARES TR') === null && tk('ARK ETF TR') === null && tk('Fox Corp') === null && tk('STATE STR SPDR S&P 500 ETF T') === 'SPY' && tk('PERSHING SQUARE INC') === null)
 }
+// ── 6대 자산 현황판(2026-12-01) — 상관 공식 · 날씨 경계 · 날짜로 찾는 등락 · 주간 지수 · 문장 ──
+{
+  const up = Array.from({ length: 30 }, (_, i) => i + 1), dn = up.map(x => -x)
+  check('상관: 완전히 같이 +1 · 완전히 반대 −1 · 표본 20 미만이면 null · 평평하면 null',
+    Math.abs(AC.pearson(up, up) - 1) < 1e-12 && Math.abs(AC.pearson(up, dn) + 1) < 1e-12 && AC.pearson(up.slice(0, 19), up.slice(0, 19)) === null && AC.pearson(up, up.map(() => 5)) === null)
+  const m1 = new Map([['2026-01-01', 100], ['2026-01-02', 110], ['2026-01-05', 121], ['2026-01-06', 100]])
+  const m2 = new Map([['2026-01-02', 4.0], ['2026-01-05', 4.2], ['2026-01-06', 4.1], ['2026-01-07', 4.3]])
+  const cr = AC.commonReturns([m1, m2], 30, [false, true])
+  check('상관: 두 계열 모두 있는 날만 · 금리는 차이로(diff) · 창의 시작 · 끝 날짜',
+    cr.days === 2 && cr.from === '2026-01-02' && cr.to === '2026-01-06' && Math.abs(cr.returns[0][0] - 0.1) < 1e-12 && Math.abs(cr.returns[1][0] - 0.2) < 1e-9 && Math.abs(cr.returns[1][1] + 0.1) < 1e-9)
+
+  const W = SA.weatherOf
+  check('날씨: 실측 값으로 — 채권(3달 −1.2 · 1달 −0.4) 흐림 · 리츠(−1.3 · +1.3) 갬 · 달러(+4.5 · +2.3) 맑음 · 원자재(−6.2 · −12.6) 비',
+    W(-1.2, -0.4) === 'flat' && W(-1.3, 1.3) === 'clear' && W(4.5, 2.3) === 'sun' && W(-6.2, -12.6) === 'rain')
+  check('날씨: 경계 — 3달 정확히 +2%는 흐림 밖(흐려짐) · 1달 정확히 −1%는 흐림 밖(비) · 값이 없으면 null',
+    W(2, -0.5) === 'fade' && W(-1.5, -1) === 'rain' && W(null, 1) === null && W(1, null) === null)
+  check('날씨: 주간 지수(아파트)는 흐림 기준을 쓰지 않는다 — 서울(13주 +1.5 · 4주 +0.2)이 시장 기준이면 흐림, 주간이면 맑음',
+    W(1.5, 0.2) === 'flat' && W(1.5, 0.2, true) === 'sun')
+
+  // 날짜로 찾는 등락 — 1월 1일 ~ 4월 30일 매일 1%씩(복리) · 그 가운데 3월 1~20일 구멍
+  const pts = []
+  for (let t = Date.parse('2026-01-01T00:00:00Z'), i = 0; t <= Date.parse('2026-04-30T00:00:00Z'); t += 86400000, i++) {
+    const d = new Date(t).toISOString().slice(0, 10)
+    if (d >= '2026-03-01' && d <= '2026-03-20') continue
+    pts.push({ d, v: 100 * 1.01 ** i })
+  }
+  check('등락: 날짜로 찾는다 — 30일 전 대비 = 1.01^30 − 1(인덱스로 세면 구멍 때문에 50일이 된다)', SA.retDays(pts, '2026-04-30', 30) === Math.round((1.01 ** 30 - 1) * 1000) / 10)
+  check('등락: 시작 날짜가 구멍 안이면(가장 가까운 앞 값이 10일 넘게 전) null — 다른 기간을 재지 않는다', SA.retDays(pts, '2026-04-10', 30) === null && SA.retDays(pts, '2026-04-30', 365) === null)
+  check('등락: 기간 4종은 끝 날짜에서 7 · 30 · 91 · 365일 — 1년치가 없으면 1년은 null', (() => { const r = SA.periodReturns(pts); return r.w1 === Math.round((1.01 ** 7 - 1) * 1000) / 10 && r.y1 === null })())
+
+  const wk = Array.from({ length: 60 }, (_, i) => 100 + i)
+  const ws = SA.weeklyIndexStats(wk)
+  const pc = (a, b) => Math.round((a / b - 1) * 1000) / 10
+  check('주간 지수: 52주 = 마지막 vs 53번째 앞(앱 주간 지수 화면과 같은 순번 · 같은 반올림) · 레이스 53점 첫 점 100 · 꼬리 = [13주, 4주]',
+    ws.w52 === pc(159, 107) && ws.race.length === 53 && ws.race[0] === 100 && ws.trail.length === 4 && ws.trail[3][0] === pc(159, 146) && ws.trail[3][1] === pc(159, 155))
+  check('주간 지수: 창 안에 빠진 주(null)가 있으면 52주 · 레이스 · 꼬리를 만들지 않는다(순번이 밀려 다른 기간이 된다)',
+    (() => { const h = [...wk]; h[40] = null; const s = SA.weeklyIndexStats(h); return s.w52 === null && s.race === null && s.trail.length === 0 })())
+
+  check('관계 말: 0.2 · 0.4 · 0.7 경계와 부호', SA.corrWord(0.73) === '강하게 같이' && SA.corrWord(-0.43) === '뚜렷하게 반대로' && SA.corrWord(0.3) === '약하게 같이' && SA.corrWord(-0.09) === '거의 무관' && SA.corrWord(0.2) === '약하게 같이')
+  check('교과서 판정: 방향이 맞고 0.4↑ 그대로 · 0.2~0.4 약하게만 · 0.2 미만 안 맞음 · 부호가 반대면 거꾸로 · 값 없으면 null',
+    SA.textbookVerdict(-0.92, -1) === '그대로 맞아요' && SA.textbookVerdict(-0.2, -1) === '약하게만 맞아요' && SA.textbookVerdict(0.01, 1) === '요즘은 안 맞아요' && SA.textbookVerdict(0.5, -1) === '요즘은 거꾸로예요' && SA.textbookVerdict(null, 1) === null)
+  check('계절 교과서(투자 시계): 봄 주식 · 여름 원자재 · 가을 현금 · 겨울 채권 — 현금은 6대 자산 밖이라 대표 줄이 없다',
+    SA.CLOCK.goldilocks.best === 'stock' && SA.CLOCK.inflation.best === 'commodity' && SA.CLOCK.stagflation.best === 'cash' && SA.CLOCK.recession.best === 'bond' && SA.CLOCK_ROW.cash === null)
+
+  // 문장 — 2026-12-01 실측 값으로
+  const NM = { stock: '미국 주식', bond: '미국 장기국채', reit: '미국 리츠', apt: '한국 아파트', commodity: '종합 원자재', gold: '금', silver: '은', crypto: '비트코인', dxy: '달러 인덱스', usdkrw: '원/달러' }
+  const L = (key, m3, m1, y1, slow) => ({ key, name: NM[key], m3, m1, y1, slow, weather: SA.weatherOf(m3, m1, slow) })
+  const rows = { stock: L('stock', -4.4, -3, 7.2), bond: L('bond', -1.2, -0.4, -9.6), reit: L('reit', -1.3, 1.3, 4.2), apt: L('apt', 1, 0.2, 3.8, true), commodity: L('commodity', -6.2, -12.6, 27.4), crypto: L('crypto', -21.4, -22.3, -29.5), dxy: L('dxy', 4.5, 2.3, 4.8), usdkrw: L('usdkrw', -3.5, -1, -9.6) }
+  const hl = SA.headlineOf(Object.values(rows))
+  check('오늘의 한 줄: 맑음 줄과 비 줄의 이름을 데이터에서', hl.startsWith('맑은 곳은 한국 아파트 · 달러 인덱스') && hl.includes('비트코인') && hl.endsWith('쪽은 비가 와요'), hl)
+  const hs = SA.buildHints(rows, 'inflation', [{ a: 'stock', b: 'crypto', r: 0.73 }, { a: 'stock', b: 'bond', r: -0.2 }], NM)
+  const tag = t => hs.find(h => h.tag === t)?.text ?? ''
+  check('힌트: 달러 — 날씨가 다르면 대비 · 1년 원/달러 −9.6%는 "싸졌어요" · 받침 따라 예요/이에요', tag('달러').includes('원/달러)는 비예요') && tag('달러').includes('9.6% 싸졌어요'), tag('달러'))
+  check('힌트: 부동산 — 리츠 갬 · 아파트 맑음(13주 · 4주로 적는다)', tag('부동산').includes('미국 리츠는 갬') && tag('부동산').includes('한국 아파트는 맑음(13주 +1.0% · 4주 +0.2%)'), tag('부동산'))
+  check('힌트: 계절 — 미국 여름 → 교과서 원자재 · 지금 비라 갈리는 때', tag('계절').includes('여름이라 교과서는 원자재 편') && tag('계절').includes('갈리는 때'), tag('계절'))
+  check('힌트: 숫자 뒤 으로/로 — 칠삼(+0.73) 으로 · 영(+0.40) 으로 · 칠(+0.47) 로 · 이(−0.42) 로', SA.roAfterNumber('+0.73') === '으로' && SA.roAfterNumber('+0.40') === '으로' && SA.roAfterNumber('+0.47') === '로' && SA.roAfterNumber('−0.42') === '로')
+  check('힌트: 관계 — 가장 강한 짝 · 받침 따라 과/와 · 이/가', tag('관계').startsWith('미국 주식과 비트코인이 요즘 +0.73으로 강하게 같이') && tag('관계').includes('나눠 담은 효과가 작아요'), tag('관계'))
+  check('힌트: 사라/팔라 · 예측 어휘가 없다', !hs.some(h => /사세요|파세요|매수하|매도하|오를 것|내릴 것|전망/.test(h.text)))
+  check('힌트: 간절기면 계절 1순위를 정하지 않는다 · 값이 빠진 줄의 힌트는 만들지 않는다',
+    SA.buildHints({ ...rows, dxy: undefined }, 'shoulder', [], NM).every(h => h.tag !== '달러') && SA.buildHints(rows, 'shoulder', [], NM).find(h => h.tag === '계절').text.includes('간절기'))
+}
+
 if (fails) { console.log(`\n❌ ${fails}건 실패`); process.exit(1) }
 console.log('\n✅ 전부 통과 (공용 lib 단위)')
