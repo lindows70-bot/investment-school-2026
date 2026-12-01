@@ -35,7 +35,9 @@ export function RaceChart({ rows }: { rows: ChartRow[] }) {
   const [ref, w] = useWidth<HTMLDivElement>()
   const series = rows.filter((r): r is ChartRow & { race: number[] } => !!r.race && r.race.length >= 2)
   const H = Math.max(240, Math.min(340, Math.round(w * 0.5)))
-  const LABEL_W = w < 480 ? 104 : 132, X0 = 36, X1 = Math.max(X0 + 60, w - LABEL_W), YT = 12, YB = H - 26
+  // 좁은 폭(폰)은 끝에 숫자만 — 이름까지 적으면 "종합 원자재 127.4"가 그림 밖으로 넘쳤다(375 실측). 이름은 위 범례가 말한다
+  const narrow = w < 480
+  const LABEL_W = narrow ? 52 : 132, X0 = 36, X1 = Math.max(X0 + 60, w - LABEL_W), YT = 12, YB = H - 26
   const all = series.flatMap(s => s.race)
   const lo = Math.min(100, ...all), hi = Math.max(100, ...all)
   const step = hi - lo > 60 ? 20 : hi - lo > 25 ? 10 : 5
@@ -66,7 +68,7 @@ export function RaceChart({ rows }: { rows: ChartRow[] }) {
             <g key={s.key}>
               <circle cx={X1} cy={ey} r={4} fill={s.kr ? TK.card : s.color} stroke={s.color} strokeWidth={2} />
               <line x1={X1 + 4} x2={X1 + 10} y1={ey} y2={ly} stroke={s.color} strokeWidth={1} opacity={0.6} />
-              <text x={X1 + 12} y={ly + 4} fontSize={FS.tiny} fontWeight={700} fill={TK.slate200}>{s.name} {s.race[s.race.length - 1].toFixed(1)}</text>
+              <text x={X1 + 12} y={ly + 4} fontSize={FS.tiny} fontWeight={700} fill={TK.slate200}>{narrow ? '' : `${s.name} `}{s.race[s.race.length - 1].toFixed(1)}</text>
             </g>
           ))}
         </svg>
@@ -80,7 +82,8 @@ export function RotationMap({ rows }: { rows: ChartRow[] }) {
   const [ref, w] = useWidth<HTMLDivElement>()
   const pts = rows.filter(r => r.trail.length > 0 && r.trail[r.trail.length - 1][0] != null && r.trail[r.trail.length - 1][1] != null)
   const H = Math.max(300, Math.min(440, Math.round(w * 0.8)))
-  const L = 40, R = w - 8, T = 8, B = H - 24
+  // 칸 이름은 판 위 · 아래 바깥에 — 판 안 구석에 두면 극단값 자산(비트코인 −24%)의 점 · 이름표와 겹쳤다(375 실측)
+  const L = 40, R = w - 8, T = 26, B = H - 44
   const cx = (L + R) / 2, cy = (T + B) / 2, hw = (R - L) / 2, hh = (B - T) / 2, LIM = 5
   const s = (v: number) => (v < 0 ? -1 : 1) * Math.sqrt(Math.min(Math.abs(v), 25))
   const px = (v: number) => cx + s(v) / LIM * hw, py = (v: number) => cy - s(v) / LIM * hh
@@ -95,10 +98,10 @@ export function RotationMap({ rows }: { rows: ChartRow[] }) {
           <rect x={px(-FLAT_M3)} y={py(FLAT_M1)} width={px(FLAT_M3) - px(-FLAT_M3)} height={py(-FLAT_M1) - py(FLAT_M1)} fill={TK.bg7} stroke={TK.line4} strokeDasharray="4 4" />
           <line x1={cx} x2={cx} y1={T} y2={B} stroke={TK.line4} />
           <line x1={L} x2={R} y1={cy} y2={cy} stroke={TK.line4} />
-          <text x={R - 8} y={T + 18} textAnchor="end" fontSize={FS.tiny} fontWeight={700} fill={TK.slate300}>{q('sun')}</text>
-          <text x={L + 8} y={T + 18} fontSize={FS.tiny} fontWeight={700} fill={TK.slate300}>{q('clear')}</text>
-          <text x={R - 8} y={B - 8} textAnchor="end" fontSize={FS.tiny} fontWeight={700} fill={TK.slate300}>{q('fade')}</text>
-          <text x={L + 8} y={B - 8} fontSize={FS.tiny} fontWeight={700} fill={TK.slate300}>{q('rain')}</text>
+          <text x={R} y={T - 8} textAnchor="end" fontSize={FS.tiny} fontWeight={700} fill={TK.slate300}>{q('sun')}</text>
+          <text x={L} y={T - 8} fontSize={FS.tiny} fontWeight={700} fill={TK.slate300}>{q('clear')}</text>
+          <text x={R} y={B + 18} textAnchor="end" fontSize={FS.tiny} fontWeight={700} fill={TK.slate300}>{q('fade')}</text>
+          <text x={L} y={B + 18} fontSize={FS.tiny} fontWeight={700} fill={TK.slate300}>{q('rain')}</text>
           {ticks.map(v => (
             <g key={v}>
               <text x={px(v)} y={H - 6} textAnchor="middle" fontSize={FS.micro} fill={TK.sub}>{v === 0 ? '0' : pctText(v).replace('.0', '')}</text>
