@@ -90,6 +90,7 @@ const INVARIANTS = [
   { file: 'scripts/verify-crisis-signal.mjs', label: '위기 신호등 — 등 색 = 선생님 화면 판정 · 금리차·설비투자 = 원천 재계산 · 출처·날짜 · 못 가져온 등 0' },
   { file: 'scripts/verify-guru-funds.mjs', label: '거장 13F — 추적 법인 전부 로드 · 새로 묵은 신고 감지(법인 교체) · 금액 단위 · 풋/콜 분리 · 합의 종목 제외 규칙' },
   { file: 'scripts/verify-six-assets.mjs', label: '6대 자산 — 기간 등락 원천 재계산 · 날씨 = 회전 지도 칸 · 레이스 끝 = 1년 · 아파트 = 주간 지수 화면 값 · 상관 재계산 · 권유 어휘 없음' },
+  { file: 'scripts/verify-toss-trading.mjs', label: '토스 주문 창구 — 다섯 문(스위치·장소·출처·사람·금액) · 주문표 재전송 = 같은 번호 · 기록 먼저 · 토큰 단일 비행 · 라우트 전부 문 통과(가짜 fetch · 실제 토스 호출 0)' },
 ]
 
 /**

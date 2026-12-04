@@ -19,11 +19,11 @@
 - [x] `/api/toss/status` · `quote` · `account` · `orders`(GET) — 조회 문
 - [x] `/api/toss/orders/preview` · `orders`(POST) · `[id]/cancel` · `[id]/modify` — 주문 문
 - [x] 로컬 서버 실측 — 로그인 없음 · 출처 없음 · 외부 출처 · Host 위조 11가지 전부 403(상태 조회만 200 · `.toss` 기록 0줄)
-- [ ] `/trade` 화면(종목 · 주문표 · 확인 길게 누르기 · 내 주문) · 토큰(TK/FS/RAD/SP)
+- [x] `/trade` 화면(종목 · 호가 · 주문표 · 확인 길게 누르기 · 내 주문) · 토큰(TK/FS/RAD/SP) — 소유자 미설정 안내까지 로컬 확인
 
 ## 3. 검증 · 기록
-- [ ] `verify-toss-trading.mjs` + 야간 감사 등록("전부 통과" 문구)
-- [ ] `check` · `check:build`
-- [ ] 스위치 꺼진 상태로 화면 세 폭 확인(조회만)
-- [ ] CLAUDE.md 원칙 문구 · 환경변수 목록 · `docs/history/2026-12.md` · `docs/README.md`
+- [x] `verify-toss-trading.mjs`(92개) + 야간 감사 등록("전부 통과" 문구)
+- [x] `check` · `check:build`
+- [ ] 스위치 꺼진 상태로 화면 세 폭 확인(조회만) — `TOSS_OWNER_EMAIL` 이 비어 있어 본 화면이 안 열린다 → 사용자가 채운 뒤
+- [x] CLAUDE.md 원칙 문구 · 환경변수 목록 · `docs/history/2026-12.md` · `docs/README.md`
 - [ ] 👤 사용자: `TOSS_OWNER_EMAIL` · 스위치 `true` · 토스 앱 거래소 '통합' → 첫 실주문(체결 안 될 지정가 1주 → 미체결 확인 → 취소)

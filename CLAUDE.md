@@ -21,7 +21,7 @@ Next.js 14(App Router) + Supabase + Vercel(icn1). 투자학교 학생용 **포�
 - `docs/history/2026-08.md` — 실적 리포트(SEC/DART)·화면검증 라운드·성적표 재설계
 - `docs/history/2026-10.md` — 국내 기본 지표 복구(네이버 basic 필드 소멸)
 - `docs/history/2026-11.md` — IPO 하이프 사이클 기준 재정의(첫날 종가·일봉)·상장일 불변식·상장 대기 자동 감지 · 🚦 위기 신호등(간편 모드 · 등 9개 · FINRA 미국 신용잔고 · 설비투자÷번 돈 · 야데니 모델 · VIX 긴 차트 · 바닥 신호 5칸) · 🐳 거장 추적 14명(13F 풋·콜 분리 · 묵은 신고 · 분산형 운용사 점수 제외 · 애크먼 법인 교체)
-- `docs/history/2026-12.md` — 🧭 6대 자산 현황판(간편 시장 탭 · 상관 공식 공용화 · 주간 아파트 지수엔 흐림 기준 없음 · 달러 인덱스↔원/달러 상관 ≈ 0)
+- `docs/history/2026-12.md` — 🧭 6대 자산 현황판(간편 시장 탭 · 상관 공식 공용화 · 주간 아파트 지수엔 흐림 기준 없음 · 달러 인덱스↔원/달러 상관 ≈ 0) · 🌡️ 내다보기 기획(막스 온도계는 3~12개월을 못 가름 · 10개월 평균선 스위치만 사전 등록 시험 합격) · 💹 토스 주문 창구(선생님 PC 전용 · 다섯 문 · 주문표 · 자동 주문 없음)
 - `docs/history/기타.md` — 디렉토리 구조·API 엔드포인트 목록·초기 터미널들
 
 ⚠️ **새 기록을 CLAUDE.md에 쌓지 마라.** 완료된 기능은 해당 월 히스토리에, 원칙·재발 함정만 여기에.
@@ -63,7 +63,10 @@ Next.js 14 (App Router) + Supabase + Tailwind CSS + TypeScript 로 구축한
 
 기능 기록에 흩어져 있던 것을 모았다. **새 기능을 붙이기 전에 이 목록과 충돌하는지 먼저 검열한다.**
 
-- **⛔ 자동매매 금지** — 조언·시뮬레이션까지. 주문 체결은 어떤 경우에도 없다. 토스 실거래는 `TOSS_TRADING_ENABLED` 게이트 + 사람 확인 뒤에만(현재 기본 false).
+- **⛔ 자동매매 금지** — **자동 주문은 어떤 경우에도 없다.** 예약·반복·일괄·신호 연동·AI 가 내는 주문을 만들지 않는다. 주문은 소유자(선생님)가 **이 PC 의 `/trade`** 에서 미리보기 → 길게 누르기 두 단계로 직접 확인한 것만 나간다(2026-12-04 사용자 승인으로 문구 수정 — 예전 "주문 체결은 어떤 경우에도 없다").
+  - 다섯 문: 스위치 `TOSS_TRADING_ENABLED === 'true'`(정확 일치) · 장소(배포 환경이면 닫힘 + localhost + 같은 출처) · 사람 `assertTossOwner` · 금액 상한(1회·하루) · 중복 방지(주문표의 `clientOrderId`). 설계 `docs/toss-trading/plan.md`.
+  - 토스 주문 주소(`/api/v1/orders*`)를 부르는 코드는 **`src/lib/toss/orderFlow.ts` 하나뿐**이고, 토스와 통신하는 곳도 `lib/toss/client.ts` 하나다(토큰이 1개라 둘이 발급하면 서로를 끊는다). 불변식 `verify-toss-trading`(야간).
+  - ⛔ 에이전트는 실제 주문·정정·취소 주소를 어떤 검증에서도 호출하지 않는다(가짜 fetch 로만). 토스 데이터(시세·계좌)는 약관상 본인만 — 학생 화면·app_cache·DB 에 싣지 않는다.
 - **⛔ WHAT/WHEN 분리** — 기술 신호(EMA·구름·라쉬케·타점)는 **6축 점수·종목 선정에 절대 반영하지 않는다.** 배지·근거·타이밍으로만. 종목 선정(WHAT)은 펀더멘탈, 진입 시점(WHEN)은 신호등.
 - **⛔ 가짜 정밀 금지** — 승률·점수를 지어내지 않는다. **표본수를 항상 병기**하고, 없으면 없다고 한다. 표본 10건 미만은 통계가 아니라 일화.
 - **⛔ 일방적 매도 강요 금지** — 손실 종목에 **단순 고평가만으로** 손절을 강요하지 않는다(HOLD_DIP 철학). 미국 빅테크·최고 종목은 중장기 적립 대상이라 DCF 고평가 단독으로 익절을 권하지 않는다.
@@ -357,9 +360,11 @@ KIS_APP_KEY=... / KIS_APP_SECRET=...   # 한국투자증권 Open API(국내 ETF 
 CRON_SECRET=...          # Vercel 크론 Bearer · 서버 자기 호출 표식(cronAuth.internalHeaders) · 비어 있으면 아무도 못 지나감(fail-closed)
 NEXT_PUBLIC_APP_URL=https://investment-school-2026.vercel.app   # 자기 호출 base(크론은 로그인 보호된 배포 고유 주소로 들어온다 — Vercel 에서 지우지 마라)
 TOSS_API_KEY=... / TOSS_SECRET_KEY=... / TOSS_OWNER_EMAIL=...   # 토스 개인 계좌 — 소유자 세션만(assertTossOwner · OWNER_EMAIL 없으면 fail-closed) · Vercel 등록 · 커밋 금지
+TOSS_TRADING_ENABLED=false      # 💹 주문 스위치 — 정확히 true 일 때만 /trade 주문이 나간다(줄 끝에 주석을 붙이지 말 것 · Vercel 에 true 로 넣지 않는다 — 배포 환경은 어차피 닫힘)
+TOSS_MAX_ORDER_KRW=1000000 / TOSS_MAX_DAILY_KRW=5000000   # 주문 상한(없으면 이 기본값 · 못 읽는 값도 기본값 · 화면에서 못 바꾼다)
 ```
 
-- 코드가 읽는 환경변수는 위 22개가 전부다(2026-10-18 `process.env.*` 전수 대조). `TOSS_TRADING_ENABLED` 는 **코드 어디서도 읽지 않는다** — 주문(체결) 코드 자체가 없어 게이트할 대상이 없다(절대 원칙의 "게이트"는 주문 코드를 만들 때 함께 만든다). `KRX_ID`·`KRX_PW`·`KRX_API_KEY`·`GROQ_API_KEY` 는 로컬 러너·실험용이라 `.env.local` 에만 있고 웹 앱은 쓰지 않는다(Vercel 금지).
+- 코드가 읽는 환경변수는 위 25개가 전부다(2026-10-18 `process.env.*` 전수 대조 + 2026-12-04 주문 창구 3개). `TOSS_TRADING_ENABLED`·`TOSS_MAX_ORDER_KRW`·`TOSS_MAX_DAILY_KRW` 는 `lib/toss/guard`(문 판정)만 읽는다 — 그리고 `VERCEL`(배포 환경 표식)이 있으면 주문·토스 조회 문이 전부 닫힌다. `KRX_ID`·`KRX_PW`·`KRX_API_KEY`·`GROQ_API_KEY` 는 로컬 러너·실험용이라 `.env.local` 에만 있고 웹 앱은 쓰지 않는다(Vercel 금지).
 - 검증은 `env ls` 가 아니라 **런타임 길이**로(값은 노출 금지 · `.length` 만).
 
 **Vercel 환경변수 추가 필수**: `FRED_API_KEY` (서버 사이드 전용, `NEXT_PUBLIC_` 없음) · `CRON_SECRET` · `NEXT_PUBLIC_APP_URL`
