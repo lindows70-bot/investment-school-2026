@@ -71,3 +71,9 @@ youtube-captures/
 .bt-lynch-known.tsconfig.json
 .bt-lynch-fair/
 .bt-lynch-fair.tsconfig.json
+
+# 토스 주문 기록(개인 계좌 — PC 에만 둔다)
+.toss/
+# 토스 주문 창구 불변식 임시 컴파일 산출물
+.bt-toss/
+.bt-toss.tsconfig.json

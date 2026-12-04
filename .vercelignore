@@ -28,3 +28,6 @@ youtube-captures/
 scripts/logs/
 *.log
 .alert-banner-preview.html
+
+# 🔒 토스 주문 기록(개인 계좌) — 배포 번들에 싣지 않는다
+.toss/
