@@ -1,0 +1,28 @@
+# 토스 주문 창구 — 체크리스트
+
+모의투자가 없다. 안전장치가 먼저고 주문은 그 뒤다.
+
+## 0. 실측 · 설계
+- [x] 토스 공식 명세 1.2.32 · 개요 · FAQ 실측(context-notes 판정표)
+- [x] 이 PC 에서 토큰 · 시세 통과 확인(계좌/주문 주소 미호출)
+- [x] 결정 — PC 먼저 · 일반 주문만 · 1회 100만/하루 500만 · 설계 승인(2026-12-04)
+- [ ] 구현 계획(`implementation-plan.md`)
+
+## 1. 안전장치 · 통신 (화면보다 먼저)
+- [ ] `lib/toss/guard.ts` + 단위 검사
+- [ ] `lib/toss/client.ts`(토큰 단일 비행 · 재발급 1회 · `fetch` 주입) + 검사
+- [ ] `lib/toss/orderLog.ts` · `tickets.ts` · `gate.ts` + 검사
+- [ ] `.toss/` 를 `.gitignore` · `.vercelignore` 에
+- [ ] `tossQuote.ts` 토큰을 `client.ts` 로 일원화
+
+## 2. 라우트 · 화면
+- [ ] `/api/toss/status` · `quote` · `account` · `orders`(GET) — 조회 문
+- [ ] `/api/toss/orders/preview` · `orders`(POST) · `[id]/cancel` · `[id]/modify` — 주문 문
+- [ ] `/trade` 화면(종목 · 주문표 · 확인 길게 누르기 · 내 주문) · 토큰(TK/FS/RAD/SP)
+
+## 3. 검증 · 기록
+- [ ] `verify-toss-trading.mjs` + 야간 감사 등록("전부 통과" 문구)
+- [ ] `check` · `check:build`
+- [ ] 스위치 꺼진 상태로 화면 세 폭 확인(조회만)
+- [ ] CLAUDE.md 원칙 문구 · 환경변수 목록 · `docs/history/2026-12.md` · `docs/README.md`
+- [ ] 👤 사용자: `TOSS_OWNER_EMAIL` · 스위치 `true` · 토스 앱 거래소 '통합' → 첫 실주문(체결 안 될 지정가 1주 → 미체결 확인 → 취소)
