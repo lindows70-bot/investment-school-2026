@@ -42,6 +42,7 @@ export async function middleware(request: NextRequest) {
     '/tech-chart', '/tech-screener', '/earnings-reports', '/hi52-radar',
     '/dividend', '/bonds', '/guru-portfolio', '/real-estate',
     '/s/', // 🎒 학생 간단 모드
+    '/trade', // 💹 토스 주문 창구(선생님 PC 전용 — 문은 /api/toss 가 지킨다)
   ]
   const authPaths = ['/login', '/signup']
 
