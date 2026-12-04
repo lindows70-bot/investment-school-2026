@@ -42,6 +42,7 @@
 | `src/lib/toss/orderLog.ts` | PC 파일 `.toss/orders-YYYY-MM.jsonl` 에 한 줄씩 · 오늘 누적 금액 계산(확정 거부만 빼고 전부 센다) |
 | `src/lib/toss/gate.ts` | 라우트용 — 조회 문(`assertTossRead`) · 주문 문(`assertTossTrade`) |
 | `src/lib/toss/tickets.ts` | 주문표 메모리 보관(60초 · 한 번 성공하면 폐기) |
+| `src/lib/toss/orderFlow.ts` | 미리보기 조립 · 주문표 보내기 · 정정 · 취소 — **토스 주문 주소를 부르는 유일한 파일** |
 | `src/app/api/toss/status` · `quote` · `account` · `orders` · `orders/preview` · `orders/[id]/cancel` · `orders/[id]/modify` | 얇은 라우트 — 문 → lib → 응답. 전부 `force-dynamic` · 캐시 없음 |
 | `src/app/trade/page.tsx` + `src/app/components/trade/*` | 화면 — 종목 · 주문표 · 확인(1.5초 길게 누르기) · 내 주문 |
 | `src/lib/tossQuote.ts` | 토큰을 `client.ts` 것으로 바꿔 한 프로세스에 토큰 하나만 |
