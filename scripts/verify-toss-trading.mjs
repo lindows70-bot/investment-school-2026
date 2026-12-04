@@ -7,7 +7,7 @@ import Module from 'node:module'
 
 const ROOT = 'C:/Users/lindo/investment-school-portfolio'
 const OUT = `${ROOT}/.bt-toss`
-const LIBS = ['toss/guard', 'toss/client', 'toss/orderLog', 'toss/tickets']
+const LIBS = ['toss/guard', 'toss/client', 'toss/orderLog', 'toss/tickets', 'toss/orderFlow']
 writeFileSync(`${ROOT}/.bt-toss.tsconfig.json`, JSON.stringify({
   extends: `${ROOT}/tsconfig.json`,
   compilerOptions: { outDir: OUT, module: 'commonjs', moduleResolution: 'node', noEmit: false, declaration: false, incremental: false, noEmitOnError: true, target: 'es2020', rootDir: `${ROOT}/src` },
@@ -139,7 +139,146 @@ const TK2 = require(`${OUT}/lib/toss/tickets.js`)
   t += 60_001
   check('주문표: 60초가 지나면 만료 · 없는 번호는 not-found', store.get(b.id).code === 'ticket-expired' && store.get('nope').code === 'ticket-not-found')
 }
-// (작업 5 가 여기 아래에 검사를 덧붙인다)
+
+// ── 8. 주문 흐름(가짜 토스) ──
+const OF = require(`${OUT}/lib/toss/orderFlow.js`)
+function world(over = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'toss-flow-'))
+  const state = { orders: new Map(), seen: new Map(), posts: 0, buyingPower: '5000000', sellable: '100', fail: null, ...over }
+  const f = fakeToss((rec, u) => {
+    const p = u.pathname
+    if (p === '/api/v1/accounts') return jres(200, { result: [{ accountNo: '12345678901', accountSeq: 7, accountType: 'BROKERAGE' }] })
+    if (p === '/api/v1/stocks') { const s = u.searchParams.get('symbols'); return jres(200, { result: [{ symbol: s, name: s === 'AAPL' ? '애플' : '삼성전자', market: s === 'AAPL' ? 'NASDAQ' : 'KOSPI', status: 'ACTIVE', currency: s === 'AAPL' ? 'USD' : 'KRW', koreanMarketDetail: s === 'AAPL' ? null : { krxTradingSuspended: false, nxtTradingSuspended: false } }] }) }
+    if (p === '/api/v1/prices') { const s = u.searchParams.get('symbols'); return jres(200, { result: [{ symbol: s, timestamp: 't', lastPrice: s === 'AAPL' ? '200' : '70000', currency: s === 'AAPL' ? 'USD' : 'KRW' }] }) }
+    if (p === '/api/v1/price-limits') return jres(200, { result: { timestamp: 't', upperLimitPrice: u.searchParams.get('symbol') === 'AAPL' ? null : '91000', lowerLimitPrice: u.searchParams.get('symbol') === 'AAPL' ? null : '49000', currency: 'KRW' } })
+    if (p === '/api/v1/exchange-rate') return jres(200, { result: { baseCurrency: 'USD', quoteCurrency: 'KRW', rate: '1400', midRate: '1395' } })
+    if (p === '/api/v1/buying-power') return jres(200, { result: { currency: u.searchParams.get('currency'), cashBuyingPower: state.buyingPower } })
+    if (p === '/api/v1/sellable-quantity') return jres(200, { result: { sellableQuantity: state.sellable } })
+    if (p === '/api/v1/commissions') return jres(200, { result: [{ marketCountry: 'KR', commissionRate: '0.00015' }, { marketCountry: 'US', commissionRate: '0.001' }] })
+    if (p === '/api/v1/orders' && rec.method === 'POST') {
+      state.posts++
+      if (state.fail === 'network') throw new Error('ECONNRESET')
+      if (state.fail) return jres(state.fail.status, { error: { requestId: 'rq', code: state.fail.code, message: state.fail.message ?? state.fail.code } })
+      const b = JSON.parse(rec.body)
+      if (state.seen.has(b.clientOrderId)) return jres(200, { result: { orderId: state.seen.get(b.clientOrderId), clientOrderId: b.clientOrderId } })   // 멱등: 같은 키 = 같은 주문
+      const orderId = `ord-${state.orders.size + 1}`; state.orders.set(orderId, b); state.seen.set(b.clientOrderId, orderId)
+      return jres(200, { result: { orderId, clientOrderId: b.clientOrderId } })
+    }
+    const m = p.match(/^\/api\/v1\/orders\/([^/]+)(\/cancel|\/modify)?$/)
+    if (m && !m[2]) return jres(200, { result: { orderId: m[1], symbol: '005930', side: 'BUY', orderType: 'LIMIT', status: 'PENDING', price: '70000', quantity: '10', currency: 'KRW' } })
+    if (m && m[2]) return jres(200, { result: { orderId: `${m[1]}-new` } })
+    return jres(404, { error: { requestId: 'x', code: 'not-found', message: p } })
+  })
+  let t = Date.parse('2026-12-04T01:00:00Z')
+  const deps = { client: C.createTossClient({ fetchImpl: f.fetchImpl, clientId: 'i', clientSecret: 's' }), tickets: TK2.createTicketStore(() => t), limits: G.DEFAULT_LIMITS, logRoot: dir, now: () => new Date(t) }
+  return { deps, state, f, dir, tick: (ms) => { t += ms }, orderPosts: () => f.calls.filter(c => c.method === 'POST' && /^\/api\/v1\/orders/.test(c.path)).length }
+}
+{
+  const w = world()
+  const pv = await OF.previewOrder(w.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 10, price: 70000 })
+  check('미리보기: 요약(종목 · 금액 · 수수료 · 매수 가능 · 남은 상한) + 주문표 — 토스 주문 호출은 0회', pv.ok && pv.summary.name === '삼성전자' && pv.summary.amountKrw === 700000 && pv.summary.commissionEst === 105 && pv.summary.buyingPower === 5000000 && pv.summary.remainingDailyKrw === 4300000 && typeof pv.summary.ticketId === 'string' && w.orderPosts() === 0)
+  check('미리보기 응답에 계좌번호가 없다(끝 4자리만)', !JSON.stringify(pv).includes('12345678901') && pv.summary.accountLast4 === '8901')
+  const sent = await OF.sendTicket(w.deps, pv.summary.ticketId)
+  check('보내기: 주문표 그대로 한 번 나가고 접수', sent.ok && sent.orderId === 'ord-1' && w.orderPosts() === 1 && w.state.orders.get('ord-1').quantity === '10' && w.state.orders.get('ord-1').price === '70000' && w.f.calls.find(c => c.method === 'POST' && c.path === '/api/v1/orders').headers['X-Tossinvest-Account'] === '7')
+  const again = await OF.sendTicket(w.deps, pv.summary.ticketId)
+  check('보내기: 끝난 주문표로 다시 보내면 토스를 부르지 않는다', !again.ok && again.code === 'ticket-used' && w.orderPosts() === 1)
+  const day = OL.readDay('2026-12-04', w.dir)
+  check('기록: 보내기 전 한 줄(unknown) + 결과 한 줄(accepted) · 누적 70만', day.length === 2 && day[0].outcome === 'unknown' && day[1].outcome === 'accepted' && day[1].orderId === 'ord-1' && OL.sumUsedKrw(day) === 700000)
+  rmSync(w.dir, { recursive: true, force: true })
+}
+{
+  const w = world(); w.state.fail = 'network'
+  const pv = await OF.previewOrder(w.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 1, price: 70000 })
+  const r1 = await OF.sendTicket(w.deps, pv.summary.ticketId)
+  check('연결이 끊기면 결과 모름(retryable) — 누적에는 센다', !r1.ok && r1.retryable === true && OL.sumUsedKrw(OL.readDay('2026-12-04', w.dir)) === 70000)
+  w.state.fail = null
+  const r2 = await OF.sendTicket(w.deps, pv.summary.ticketId)
+  const bodies = w.f.calls.filter(c => c.method === 'POST' && c.path === '/api/v1/orders').map(c => JSON.parse(c.body).clientOrderId)
+  check('같은 주문표로 다시 보내면 같은 주문 번호(토스가 한 번만 처리) · 누적은 한 번만', r2.ok && bodies.length === 2 && bodies[0] === bodies[1] && w.state.orders.size === 1 && OL.sumUsedKrw(OL.readDay('2026-12-04', w.dir)) === 70000)
+  rmSync(w.dir, { recursive: true, force: true })
+}
+{
+  const w = world(); w.state.fail = { status: 422, code: 'insufficient-buying-power', message: '주문 가능 금액이 부족합니다.' }
+  const pv = await OF.previewOrder(w.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 1, price: 70000 })
+  const r = await OF.sendTicket(w.deps, pv.summary.ticketId)
+  check('토스가 확정 거부하면 문구 그대로 · 재전송 불가 · 누적 0', !r.ok && r.code === 'insufficient-buying-power' && r.message === '주문 가능 금액이 부족합니다.' && r.retryable === false && OL.sumUsedKrw(OL.readDay('2026-12-04', w.dir)) === 0 && (await OF.sendTicket(w.deps, pv.summary.ticketId)).code === 'ticket-used')
+  w.state.fail = { status: 409, code: 'request-in-progress' }
+  const pv2 = await OF.previewOrder(w.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 1, price: 70000 })
+  const r3 = await OF.sendTicket(w.deps, pv2.summary.ticketId)
+  check('처리 중(409) 은 결과 모름으로 둔다', !r3.ok && r3.retryable === true)
+  w.state.fail = { status: 500, code: 'internal-error' }
+  const pv3 = await OF.previewOrder(w.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 1, price: 70000 })
+  check('5xx 도 결과 모름으로 둔다', (await OF.sendTicket(w.deps, pv3.summary.ticketId)).retryable === true)
+  rmSync(w.dir, { recursive: true, force: true })
+}
+{
+  const w = world()
+  const over = await OF.previewOrder(w.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 15, price: 70000 })
+  check('미리보기: 1회 상한을 넘으면 주문표를 만들지 않는다', !over.ok && over.code === 'over-order-limit')
+  const sellTooMany = await OF.previewOrder(w.deps, { symbol: '005930', side: 'SELL', orderType: 'LIMIT', quantity: 101, price: 7000 })
+  check('미리보기: 판매 가능 수량보다 많이 팔 수 없다', !sellTooMany.ok && sellTooMany.code === 'over-sellable')
+  const us = await OF.previewOrder(w.deps, { symbol: 'aapl', side: 'BUY', orderType: 'MARKET', quantity: 2 })
+  check('미리보기: 미국 시장가 — $200 × 1.1 × 2 × 1,400 = 616,000원 · 통화는 달러', us.ok && us.summary.symbol === 'AAPL' && us.summary.currency === 'USD' && us.summary.amountKrw === 616000 && us.summary.usdKrw === 1400)
+  const garbage = await OF.previewOrder(w.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: '10', price: '70000' })
+  check('미리보기: 숫자가 아닌 수량 · 가격은 거부(문자열을 숫자로 바꿔 주지 않는다)', !garbage.ok && garbage.code === 'invalid-quantity')
+  // 하루 상한: 5번 × 90만 = 450만 접수 뒤 60만은 거부
+  for (let i = 0; i < 5; i++) { const p = await OF.previewOrder(w.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 9, price: 100000 }); await OF.sendTicket(w.deps, p.summary.ticketId) }
+  const sixth = await OF.previewOrder(w.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 6, price: 100000 })
+  check('하루 상한: 450만 접수 뒤 60만 주문은 미리보기에서 거부', !sixth.ok && sixth.code === 'over-daily-limit' && w.state.orders.size === 5)
+  // 미리보기 두 장을 받아 둔 뒤 연달아 보내 상한을 넘기려는 경우 — 보내기 직전에 다시 잰다
+  const w2 = world()
+  for (let i = 0; i < 4; i++) { const p = await OF.previewOrder(w2.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 10, price: 100000 }); await OF.sendTicket(w2.deps, p.summary.ticketId) }
+  const pa = await OF.previewOrder(w2.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 6, price: 100000 })
+  const pb = await OF.previewOrder(w2.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 6, price: 100000 })
+  const sa = await OF.sendTicket(w2.deps, pa.summary.ticketId), sb = await OF.sendTicket(w2.deps, pb.summary.ticketId)
+  check('하루 상한: 주문표 두 장을 미리 받아도 보내기 직전에 다시 재서 두 번째를 막는다', sa.ok && !sb.ok && sb.code === 'over-daily-limit' && w2.state.orders.size === 5)
+  const pe = await OF.previewOrder(w2.deps, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 1, price: 70000 }); w2.tick(60_001)
+  check('주문표가 만료되면 보내지 않는다', (await OF.sendTicket(w2.deps, pe.summary.ticketId)).code === 'ticket-expired' && w2.state.orders.size === 5)
+  rmSync(w.dir, { recursive: true, force: true }); rmSync(w2.dir, { recursive: true, force: true })
+}
+{
+  const w = world()
+  const c = await OF.cancelOrder(w.deps, 'ord-9')
+  check('취소: 토스 취소 주소 한 번 · 기록 두 줄(전 · 후) · 누적 불변', c.ok && c.orderId === 'ord-9-new' && w.f.calls.filter(x => x.method === 'POST' && x.path === '/api/v1/orders/ord-9/cancel').length === 1 && OL.readDay('2026-12-04', w.dir).filter(e => e.kind === 'cancel').length === 2 && OL.sumUsedKrw(OL.readDay('2026-12-04', w.dir)) === 0)
+  const m = await OF.modifyOrder(w.deps, 'ord-9', { orderType: 'LIMIT', quantity: 10, price: 69000 })
+  const mb = JSON.parse(w.f.calls.find(x => x.path === '/api/v1/orders/ord-9/modify').body)
+  check('정정: 국내는 수량 + 가격 · 문자열 · 하루 누적에 안 더한다', m.ok && mb.orderType === 'LIMIT' && mb.quantity === '10' && mb.price === '69000' && OL.sumUsedKrw(OL.readDay('2026-12-04', w.dir)) === 0)
+  const big = await OF.modifyOrder(w.deps, 'ord-9', { orderType: 'LIMIT', quantity: 20, price: 70000 })
+  check('정정: 바뀐 금액이 1회 상한을 넘으면 토스로 보내지 않는다', !big.ok && big.code === 'over-order-limit' && w.f.calls.filter(x => x.path === '/api/v1/orders/ord-9/modify').length === 1)
+  check('주문 번호 형식이 이상하면 토스를 부르지 않는다', (await OF.cancelOrder(w.deps, '../x')).code === 'invalid-order-id' && (await OF.modifyOrder(w.deps, 'a b', { orderType: 'LIMIT', quantity: 1, price: 1 })).code === 'invalid-order-id')
+  rmSync(w.dir, { recursive: true, force: true })
+}
+{
+  const w = world(); const bad = { ...w.deps, logRoot: path.join(w.dir, 'file.txt', 'sub') }; writeFileSync(path.join(w.dir, 'file.txt'), 'x')
+  const pv = await OF.previewOrder(bad, { symbol: '005930', side: 'BUY', orderType: 'LIMIT', quantity: 1, price: 70000 })
+  const r = await OF.sendTicket(bad, pv.summary.ticketId)
+  check('기록을 못 쓰면 주문을 보내지 않는다(log-unavailable)', !r.ok && r.code === 'log-unavailable' && w.orderPosts() === 0)
+  const rc = await OF.cancelOrder(bad, 'ord-1')
+  check('기록을 못 쓰면 취소 · 정정도 보내지 않는다', !rc.ok && rc.code === 'log-unavailable' && w.orderPosts() === 0)
+  rmSync(w.dir, { recursive: true, force: true })
+}
+
+// ── 9. 라우트 소스 불변식 — 토스 라우트는 전부 문을 지난다 ──
+{
+  const walk = (d, out = []) => { for (const n of readdirSync(d)) { const p = path.join(d, n); if (statSync(p).isDirectory()) walk(p, out); else if (n === 'route.ts') out.push(p) } return out }
+  const dir = `${ROOT}/src/app/api/toss`
+  const routes = existsSync(dir) ? walk(dir) : []
+  for (const r of routes) {
+    const src = readFileSync(r, 'utf8'), id = path.relative(dir, path.dirname(r)).replace(/\\/g, '/') || '.'
+    const hasPost = /export async function POST/.test(src), hasGet = /export async function GET/.test(src)
+    check(`라우트 ${id}: POST 는 주문 문(assertTossTrade)을 지난다`, !hasPost || /assertTossTrade\(/.test(src))
+    check(`라우트 ${id}: GET 은 조회 문(assertTossRead)을 지난다`, !hasGet || /assertTossRead\(/.test(src) || id === 'status')
+    check(`라우트 ${id}: force-dynamic · app_cache/Supabase 에 쓰지 않는다`, /export const dynamic = 'force-dynamic'/.test(src) && !/setCache\(|from\('app_cache'\)|\.insert\(|\.upsert\(/.test(src))
+  }
+  check('라우트: 토스 라우트가 7개 있다(status · quote · account · orders · orders/preview · orders/[id]/cancel · orders/[id]/modify)', routes.length === 7 || process.argv.includes('--no-routes'), `${routes.length}개`)
+  const apiDir = `${ROOT}/src/app/api`
+  const others = walk(apiDir).filter(p => !p.replace(/\\/g, '/').includes('/api/toss/'))
+  check('토스 주문 주소를 부르는 곳은 lib/toss/orderFlow 뿐(다른 라우트 · 크론에 없다)', others.every(p => !/toss\/orderFlow|sendTicket\(|\/api\/v1\/orders/.test(readFileSync(p, 'utf8'))))
+  const libDir = `${ROOT}/src/lib`
+  const walkTs = (d, out = []) => { for (const n of readdirSync(d)) { const p = path.join(d, n); if (statSync(p).isDirectory()) walkTs(p, out); else if (/\.tsx?$/.test(n)) out.push(p) } return out }
+  const callers = walkTs(libDir).concat(walkTs(`${ROOT}/src/app`)).filter(p => /\/api\/v1\/orders/.test(readFileSync(p, 'utf8'))).map(p => path.relative(ROOT, p).replace(/\\/g, '/'))
+  check('코드 전체에서 토스 주문 주소 문자열이 있는 파일은 orderFlow 와 주문 목록 라우트뿐', callers.every(p => p === 'src/lib/toss/orderFlow.ts' || p === 'src/app/api/toss/orders/route.ts'), callers.join(', '))
+}
 
 console.log(fails ? `❌ ${fails}건 실패 (토스 주문 창구)` : '✅ 전부 통과 (토스 주문 창구)')
 process.exitCode = fails ? 1 : 0
