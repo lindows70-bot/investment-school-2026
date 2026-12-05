@@ -2,7 +2,6 @@
 import { NextResponse } from 'next/server'
 import { assertTossRead, assertTossTrade, gateResponse, flowDeps, flowError, NO_STORE } from '@/lib/toss/gate'
 import { brokerageAccount, sendTicket } from '@/lib/toss/orderFlow'
-import { kstDate } from '@/lib/toss/orderLog'
 
 export const dynamic = 'force-dynamic'
 const n = (v: unknown) => { const x = Number(v); return v == null || !Number.isFinite(x) ? null : x }
@@ -15,8 +14,8 @@ export async function GET(req: Request) {
   const deps = flowDeps()
   const a = await brokerageAccount(deps)
   if (!a.ok) return flowError(a)
-  const today = kstDate(deps.now())
-  const r = await deps.client.call<{ orders: TossOrder[] }>({ path: status === 'OPEN' ? '/api/v1/orders?status=OPEN' : `/api/v1/orders?status=CLOSED&from=${today}&to=${today}&limit=50`, account: a.seq })
+  // 끝난 주문은 날짜 조건 없이 최근 20건 — 2026-12-05 실측: from/to 를 오늘(또는 최근 7일)로 주면 오늘 14:42 에 낸 PSLV 시험 주문(CANCELED)이 빠지고, 조건을 빼면 맨 위에 나왔다
+  const r = await deps.client.call<{ orders: TossOrder[] }>({ path: status === 'OPEN' ? '/api/v1/orders?status=OPEN' : '/api/v1/orders?status=CLOSED&limit=20', account: a.seq })
   if (!r.ok) return flowError(r)
   return NextResponse.json({ status, orders: r.result.orders.map(o => ({ orderId: o.orderId, symbol: o.symbol, side: o.side, orderType: o.orderType, status: o.status, price: n(o.price), quantity: n(o.quantity), currency: o.currency, orderedAt: o.orderedAt, filledQuantity: n(o.execution?.filledQuantity), avgFilledPrice: n(o.execution?.averageFilledPrice) })) }, { headers: NO_STORE })
 }

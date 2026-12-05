@@ -270,7 +270,7 @@ function world(over = {}) {
     check(`라우트 ${id}: GET 은 조회 문(assertTossRead)을 지난다`, !hasGet || /assertTossRead\(/.test(src) || id === 'status')
     check(`라우트 ${id}: force-dynamic · app_cache/Supabase 에 쓰지 않는다`, /export const dynamic = 'force-dynamic'/.test(src) && !/setCache\(|from\('app_cache'\)|\.insert\(|\.upsert\(/.test(src))
   }
-  check('라우트: 토스 라우트가 7개 있다(status · quote · account · orders · orders/preview · orders/[id]/cancel · orders/[id]/modify)', routes.length === 7 || process.argv.includes('--no-routes'), `${routes.length}개`)
+  check('라우트: 토스 라우트가 9개 있다(status · quote · book · candles · account · orders · orders/preview · orders/[id]/cancel · orders/[id]/modify)', routes.length === 9 || process.argv.includes('--no-routes'), `${routes.length}개`)
   const apiDir = `${ROOT}/src/app/api`
   const others = walk(apiDir).filter(p => !p.replace(/\\/g, '/').includes('/api/toss/'))
   check('토스 주문 주소를 부르는 곳은 lib/toss/orderFlow 뿐(다른 라우트 · 크론에 없다)', others.every(p => !/toss\/orderFlow|sendTicket\(|\/api\/v1\/orders/.test(readFileSync(p, 'utf8'))))
