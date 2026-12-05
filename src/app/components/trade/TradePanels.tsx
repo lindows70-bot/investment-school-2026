@@ -9,8 +9,7 @@ export type Cur = 'KRW' | 'USD'
 export type Side = 'BUY' | 'SELL'
 export type OType = 'LIMIT' | 'MARKET'
 export interface Status { local: boolean; owner: boolean; tradingEnabled: boolean; ownerConfigured?: boolean; keysConfigured?: boolean; limits?: { maxOrderKrw: number; maxDailyKrw: number }; usedTodayKrw?: number | null }
-export interface Level { price: number; volume: number }
-export interface Quote { symbol: string; name: string; market: string; currency: Cur; lastPrice: number; timestamp: string | null; upperLimitPrice: number | null; lowerLimitPrice: number | null; usdKrw: number | null; suspended: boolean; asks: Level[]; bids: Level[]; orderbookAt: string | null }
+export interface Quote { symbol: string; name: string; market: string; currency: Cur; lastPrice: number; timestamp: string | null; upperLimitPrice: number | null; lowerLimitPrice: number | null; usdKrw: number | null; suspended: boolean }
 export interface Holding { symbol: string; name: string; currency: string; quantity: number | null; lastPrice: number | null; avgPrice: number | null; profitRate: number | null }
 export interface Account { accountLast4: string; buyingPower: { krw: number | null; usd: number | null }; holdings: Holding[] }
 export interface Order { orderId: string; symbol: string; side: string; orderType: string; status: string; price: number | null; quantity: number | null; currency: string; orderedAt: string; filledQuantity: number | null; avgFilledPrice: number | null }
@@ -45,46 +44,31 @@ const Row = ({ k, v, strong }: { k: string; v: ReactNode; strong?: boolean }) =>
   </div>
 )
 
-// ── 왼쪽: 종목 · 호가 ──
-export function QuotePanel({ quote, error, symbolInput, onSymbolInput, onSubmit, onPickPrice }: { quote: Quote | null; error: string | null; symbolInput: string; onSymbolInput: (v: string) => void; onSubmit: () => void; onPickPrice: (p: number) => void }) {
+// ── 맨 위: 종목 줄 — 입력 · 이름 · 현재가(호가창과 같은 값) · 환율 · 상/하한가 ──
+export function SymbolBar({ quote, lastPrice, priceAt, error, symbolInput, onSymbolInput, onSubmit }: { quote: Quote | null; lastPrice: number | null; priceAt: string | null; error: string | null; symbolInput: string; onSymbolInput: (v: string) => void; onSubmit: () => void }) {
+  const px = lastPrice ?? quote?.lastPrice ?? null
   return (
-    <section aria-label="종목" style={{ ...card, flex: '1 1 300px' }}>
-      <h2 style={h2}>종목</h2>
-      <form onSubmit={e => { e.preventDefault(); onSubmit() }} style={{ display: 'flex', gap: SP.sm }}>
+    <section aria-label="종목" style={{ ...card, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: `${SP.md}px ${SP.xl}px` }}>
+      <form onSubmit={e => { e.preventDefault(); onSubmit() }} style={{ display: 'flex', gap: SP.sm, flex: '1 1 260px', maxWidth: 420 }}>
         <label htmlFor="trade-symbol" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>종목 코드 또는 티커</label>
         <input id="trade-symbol" value={symbolInput} onChange={e => onSymbolInput(e.target.value)} placeholder="005930 또는 AAPL" autoComplete="off" spellCheck={false} style={input} />
         <button type="submit" style={{ ...btn(TK.blue600), flexShrink: 0, whiteSpace: 'nowrap' }}>조회</button>
       </form>
-      {error && <p role="alert" style={{ margin: 0, fontSize: FS.tiny, color: TK.orange400 }}>{error}</p>}
-      {!quote && !error && <p style={{ margin: 0, fontSize: FS.tiny, color: TK.sub }}>종목 코드(6자리)나 미국 티커를 넣거나, 오른쪽 보유 종목에서 골라 주세요.</p>}
+      {!quote && <p style={{ margin: 0, flex: '999 1 260px', fontSize: FS.tiny, color: error ? TK.orange400 : TK.sub }} role={error ? 'alert' : undefined}>{error ?? '종목 코드(6자리)나 미국 티커를 넣거나, 아래 내 주문의 보유 종목에서 골라 주세요.'}</p>}
       {quote && (
-        <>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: SP.xs }}>
-            <span style={{ fontSize: FS.lg, fontWeight: 800, color: TK.slate100 }}>{quote.name} <span style={{ fontSize: FS.tiny, fontWeight: 400, color: TK.sub }}>{quote.symbol} · {quote.market}</span></span>
-            <span style={{ fontSize: FS.h1, fontWeight: 800, color: TK.slate100, letterSpacing: '-0.03em' }}>{money(quote.lastPrice, quote.currency)}</span>
-            <span style={{ fontSize: FS.micro, color: TK.sub }}>토스 시세 · {hhmm(quote.timestamp) || '시각 없음'}{quote.currency === 'USD' && quote.usdKrw ? ` · 환율 ${quote.usdKrw.toLocaleString('ko-KR')}원` : ''}</span>
-          </div>
-          {quote.suspended && <p role="alert" style={{ margin: 0, fontSize: FS.tiny, color: TK.orange400 }}>거래가 정지됐거나 상장 상태가 아닌 종목입니다.</p>}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={label}>호가(누르면 가격에 들어갑니다)</span>
-            {quote.asks.length === 0 && quote.bids.length === 0 && <span style={{ fontSize: FS.tiny, color: TK.sub }}>호가를 받지 못했습니다.</span>}
-            {[...quote.asks].reverse().map(l => <LevelRow key={`a${l.price}`} l={l} cur={quote.currency} color={SELL_C} tag="매도" onPick={onPickPrice} />)}
-            {quote.bids.map(l => <LevelRow key={`b${l.price}`} l={l} cur={quote.currency} color={BUY_C} tag="매수" onPick={onPickPrice} />)}
-          </div>
-          {(quote.upperLimitPrice != null || quote.lowerLimitPrice != null) && (
-            <span style={{ fontSize: FS.micro, color: TK.sub }}>상한가 {money(quote.upperLimitPrice, quote.currency)} · 하한가 {money(quote.lowerLimitPrice, quote.currency)}</span>
-          )}
-        </>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: `${SP.xs}px ${SP.lg}px`, flex: '999 1 300px', minWidth: 0 }}>
+          <span style={{ fontSize: FS.lg, fontWeight: 800, color: TK.slate100 }}>{quote.name} <span style={{ fontSize: FS.tiny, fontWeight: 400, color: TK.sub }}>{quote.symbol} · {quote.market}</span></span>
+          <span style={{ fontSize: FS.h2, fontWeight: 800, color: TK.slate100, letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>{money(px, quote.currency)}</span>
+          <span style={{ fontSize: FS.micro, color: TK.sub }}>
+            토스 시세 · {hhmm(priceAt ?? quote.timestamp) || '시각 없음'}
+            {quote.currency === 'USD' && quote.usdKrw ? ` · 환율 ${quote.usdKrw.toLocaleString('ko-KR')}원` : ''}
+            {quote.upperLimitPrice != null || quote.lowerLimitPrice != null ? ` · 상한가 ${money(quote.upperLimitPrice, quote.currency)} · 하한가 ${money(quote.lowerLimitPrice, quote.currency)}` : ''}
+          </span>
+          {quote.suspended && <span role="alert" style={{ fontSize: FS.tiny, color: TK.orange400 }}>거래가 정지됐거나 상장 상태가 아닌 종목입니다.</span>}
+          {error && <span role="alert" style={{ fontSize: FS.tiny, color: TK.orange400 }}>{error}</span>}
+        </div>
       )}
     </section>
-  )
-}
-function LevelRow({ l, cur, color, tag, onPick }: { l: Level; cur: Cur; color: string; tag: string; onPick: (p: number) => void }) {
-  return (
-    <button type="button" onClick={() => onPick(l.price)} aria-label={`${tag} 호가 ${money(l.price, cur)} 잔량 ${l.volume}`}
-      style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: SP.sm, minHeight: 36, padding: `0 ${SP.sm}px`, border: 'none', borderLeft: `3px solid ${color}`, background: TK.bg3, color: TK.slate200, fontSize: FS.tiny, cursor: 'pointer', fontFamily: 'inherit', fontVariantNumeric: 'tabular-nums' }}>
-      <span style={{ color: TK.sub }}>{tag}</span><span style={{ fontWeight: 700 }}>{money(l.price, cur)}</span><span style={{ color: TK.sub }}>{l.volume.toLocaleString('ko-KR')}</span>
-    </button>
   )
 }
 
@@ -103,7 +87,7 @@ export function OrderForm({ quote, status, account, form, onChange, busy, error,
   const off = !status.tradingEnabled
   const disabled = off || !quote || busy || !(q > 0) || (form.orderType === 'LIMIT' && !(p > 0))
   return (
-    <section aria-label="주문표" style={{ ...card, flex: '1 1 320px' }}>
+    <section aria-label="주문표" style={{ ...card, flex: '1 1 300px' }}>
       <h2 style={h2}>주문표</h2>
       <Seg name="매수 매도" value={form.side} onChange={v => onChange({ ...form, side: v })} options={[{ v: 'BUY', label: '매수', color: BUY_C }, { v: 'SELL', label: '매도', color: SELL_C }]} />
       <Seg name="호가 유형" value={form.orderType} onChange={v => onChange({ ...form, orderType: v })} options={[{ v: 'LIMIT', label: '지정가' }, { v: 'MARKET', label: '시장가' }]} />
@@ -139,7 +123,7 @@ export function OrderForm({ quote, status, account, form, onChange, busy, error,
 export function ConfirmCard({ p, secondsLeft, sending, message, onSend, onBack }: { p: PreviewSummary; secondsLeft: number; sending: boolean; message: string | null; onSend: () => void; onBack: () => void }) {
   const buy = p.side === 'BUY', expired = secondsLeft <= 0
   return (
-    <section aria-label="주문 확인" style={{ ...card, flex: '1 1 320px', border: `2px solid ${buy ? BUY_C : SELL_C}` }}>
+    <section aria-label="주문 확인" style={{ ...card, flex: '1 1 300px', border: `2px solid ${buy ? BUY_C : SELL_C}` }}>
       <h2 style={h2}>이 주문을 보낼까요?</h2>
       <span style={{ fontSize: FS.xl, fontWeight: 800, color: TK.slate100 }}>{p.name} <span style={{ fontSize: FS.tiny, fontWeight: 400, color: TK.sub }}>{p.symbol}</span></span>
       <span style={{ fontSize: FS.h2, fontWeight: 800, color: buy ? BUY_C : SELL_C }}>{buy ? '매수' : '매도'} {qtyText(p.quantity)}</span>
@@ -218,8 +202,8 @@ export function MyOrders({ open, closed, account, error, tradingEnabled, onCance
         )
       })}
 
-      <span style={{ ...label, marginTop: SP.sm }}>오늘 끝난 주문{closed ? ` ${closed.length}건` : ''}</span>
-      {closed?.length === 0 && <span style={{ fontSize: FS.tiny, color: TK.sub }}>오늘 끝난 주문이 없습니다.</span>}
+      <span style={{ ...label, marginTop: SP.sm }}>최근 끝난 주문{closed ? ` ${closed.length}건` : ''}</span>
+      {closed?.length === 0 && <span style={{ fontSize: FS.tiny, color: TK.sub }}>끝난 주문이 없습니다.</span>}
       {closed?.map(o => (
         <div key={o.orderId} style={{ display: 'flex', justifyContent: 'space-between', gap: SP.sm, flexWrap: 'wrap', fontSize: FS.tiny, color: TK.slate300, borderBottom: `1px solid ${TK.border}`, paddingBottom: SP.xs }}>
           <span><span style={{ color: o.side === 'BUY' ? BUY_C : SELL_C, fontWeight: 700 }}>{o.side === 'BUY' ? '매수' : '매도'}</span> {o.symbol} · {qtyText(o.filledQuantity ?? o.quantity)}{o.avgFilledPrice != null ? ` · ${money(o.avgFilledPrice, o.currency)}` : ''}</span>

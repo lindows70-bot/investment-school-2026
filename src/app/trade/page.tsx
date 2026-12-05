@@ -4,7 +4,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { TK, FS, RAD, SP } from '@/lib/theme'
 import type { PreviewSummary } from '@/lib/toss/orderFlow'
-import { QuotePanel, OrderForm, ConfirmCard, MyOrders, card, money, type Quote, type Account, type Order, type Status, type FormState, type OType } from '@/app/components/trade/TradePanels'
+import { SymbolBar, OrderForm, ConfirmCard, MyOrders, card, money, type Quote, type Account, type Order, type Status, type FormState, type OType } from '@/app/components/trade/TradePanels'
+import { OrderBook, type Book } from '@/app/components/trade/OrderBook'
+import { PriceChart } from '@/app/components/trade/PriceChart'
 
 type Res<T> = { ok: true; data: T } | { ok: false; error: string; message: string; retryable: boolean }
 const JSON_POST = { method: 'POST', headers: { 'Content-Type': 'application/json' } } as const
@@ -50,6 +52,7 @@ export default function TradePage() {
   const [symbol, setSymbol] = useState<string | null>(null)
   const [quote, setQuote] = useState<Quote | null>(null)
   const [quoteErr, setQuoteErr] = useState<string | null>(null)
+  const [book, setBook] = useState<Book | null>(null)
   const [account, setAccount] = useState<Account | null>(null)
   const [open, setOpen] = useState<Order[] | null>(null)
   const [closed, setClosed] = useState<Order[] | null>(null)
@@ -86,7 +89,16 @@ export default function TradePage() {
       const r = await api<Quote>(`/api/toss/quote?symbol=${encodeURIComponent(symbol)}`)
       if (!alive()) return
       if (r.ok) { setQuote(r.data); setQuoteErr(null) } else setQuoteErr(r.message)
-    }, 2000)
+    }, 15000)
+  }, [ready, symbol])
+  // 호가 · 체결 · 현재가는 1초마다(탭이 보일 때만) — 종목 정보(이름 · 상/하한가 · 환율)는 위에서 15초마다
+  useEffect(() => {
+    if (!ready || !symbol) return
+    return startPoll(async (alive) => {
+      const r = await api<Book>(`/api/toss/book?symbol=${encodeURIComponent(symbol)}`)
+      if (!alive()) return
+      if (r.ok && r.data.symbol === symbol) setBook(r.data)
+    }, 1000)
   }, [ready, symbol])
   useEffect(() => { if (!ready) return; return startPoll(loadOpen, 3000) }, [ready, loadOpen])
   useEffect(() => { if (!ready) return; return startPoll(loadSlow, 15000) }, [ready, loadSlow])
@@ -99,7 +111,7 @@ export default function TradePage() {
   const pick = (s: string) => {
     const v = s.trim().toUpperCase()
     if (!v) return
-    setSymbolInput(v); setQuote(null); setQuoteErr(null); setFormMsg(null); setSymbol(v)
+    setSymbolInput(v); setQuote(null); setBook(null); setQuoteErr(null); setFormMsg(null); setSymbol(v)
     setForm(f => ({ ...f, price: '' }))
   }
   const onPreview = async () => {
@@ -136,6 +148,9 @@ export default function TradePage() {
 
   const secondsLeft = preview ? Math.max(0, Math.ceil((preview.expiresAt - nowMs) / 1000)) : 0
   const used = status.usedTodayKrw ?? null
+  // 주문표의 시장가 예상 금액도 호가창과 같은 현재가로 잰다(1초 갱신분이 있으면 그 값)
+  const liveQuote: Quote | null = quote && book?.lastPrice != null ? { ...quote, lastPrice: book.lastPrice } : quote
+  const pickPrice = (p: number) => { if (stage === 'form') setForm(f => ({ ...f, orderType: 'LIMIT', price: String(p) })) }
   return (
     <div style={{ maxWidth: 1280, margin: '0 auto', padding: SP.lg, display: 'flex', flexDirection: 'column', gap: SP.lg }}>
       <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: `${SP.sm}px ${SP.lg}px` }}>
@@ -153,22 +168,23 @@ export default function TradePage() {
       {status.keysConfigured === false && (
         <p role="alert" style={{ margin: 0, padding: `${SP.md}px ${SP.lg}px`, borderRadius: RAD.md, border: `1px solid ${TK.orange400}`, background: TK.bg3, fontSize: FS.body, color: TK.orange400 }}>토스 키가 설정돼 있지 않습니다(TOSS_API_KEY · TOSS_SECRET_KEY).</p>
       )}
+      <SymbolBar quote={quote} lastPrice={book?.lastPrice ?? null} priceAt={book?.timestamp ?? null} error={quoteErr} symbolInput={symbolInput} onSymbolInput={setSymbolInput} onSubmit={() => pick(symbolInput)} />
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: SP.lg, alignItems: 'flex-start' }}>
-        <QuotePanel quote={quote} error={quoteErr} symbolInput={symbolInput} onSymbolInput={setSymbolInput} onSubmit={() => pick(symbolInput)}
-          onPickPrice={p => { if (stage === 'form') setForm(f => ({ ...f, orderType: 'LIMIT', price: String(p) })) }} />
-        {stage === 'form' && <OrderForm quote={quote} status={status} account={account} form={form} onChange={setForm} busy={busy} error={formMsg} onPreview={onPreview} />}
+        <PriceChart symbol={quote ? symbol : null} currency={quote?.currency ?? 'KRW'} />
+        <OrderBook book={book} currency={quote?.currency ?? 'KRW'} pickable={stage === 'form'} onPick={pickPrice} />
+        {stage === 'form' && <OrderForm quote={liveQuote} status={status} account={account} form={form} onChange={setForm} busy={busy} error={formMsg} onPreview={onPreview} />}
         {(stage === 'confirm' || stage === 'sending') && preview && (
           <ConfirmCard p={preview} secondsLeft={secondsLeft} sending={stage === 'sending'} message={confirmMsg} onSend={onSend} onBack={() => { setStage('form'); setPreview(null) }} />
         )}
         {stage === 'done' && preview && (
-          <section aria-label="주문 접수" style={{ ...card, flex: '1 1 320px' }}>
+          <section aria-label="주문 접수" style={{ ...card, flex: '1 1 300px' }}>
             <h2 style={{ margin: 0, fontSize: FS.xl, fontWeight: 800, color: TK.slate100 }}>주문이 접수됐습니다</h2>
-            <p style={{ margin: 0, fontSize: FS.body, color: TK.slate300, lineHeight: 1.6 }}>{preview.name} {preview.side === 'BUY' ? '매수' : '매도'} {preview.quantity.toLocaleString('ko-KR')}주 — 체결 여부는 오른쪽 내 주문에서 확인하세요.</p>
+            <p style={{ margin: 0, fontSize: FS.body, color: TK.slate300, lineHeight: 1.6 }}>{preview.name} {preview.side === 'BUY' ? '매수' : '매도'} {preview.quantity.toLocaleString('ko-KR')}주 — 체결 여부는 아래 내 주문에서 확인하세요.</p>
             <button type="button" onClick={() => { setStage('form'); setPreview(null) }} style={{ minHeight: 48, border: 'none', borderRadius: RAD.sm, background: TK.blue600, color: TK.slate100, fontSize: FS.body, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>새 주문</button>
           </section>
         )}
-        <MyOrders open={open} closed={closed} account={account} error={listErr} tradingEnabled={status.tradingEnabled} onCancel={onCancel} onModify={onModify} onPick={pick} />
       </div>
+      <MyOrders open={open} closed={closed} account={account} error={listErr} tradingEnabled={status.tradingEnabled} onCancel={onCancel} onModify={onModify} onPick={pick} />
       <footer style={{ fontSize: FS.micro, color: TK.sub, lineHeight: 1.6 }}>
         자동 주문은 없습니다 — 주문 · 정정 · 취소는 이 화면에서 직접 누른 것만 나갑니다. 주문마다 이 PC 의 .toss 폴더에 기록합니다. 시세 · 계좌는 토스증권 Open API(본인 매매 목적).
       </footer>
