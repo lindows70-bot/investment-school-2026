@@ -28,6 +28,7 @@ export const GROUPS: NavGroup[] = [
     items: [
       { href: '/assets',  icon: '💼', label: '자산 관리' },
       { href: '/history', icon: '📋', label: '투자 기록' },
+      { href: '/trade',   icon: '💹', label: '토스 주문 창구' },
     ],
   },
   {
