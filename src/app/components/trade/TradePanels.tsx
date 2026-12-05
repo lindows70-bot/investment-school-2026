@@ -51,9 +51,9 @@ export function QuotePanel({ quote, error, symbolInput, onSymbolInput, onSubmit,
     <section aria-label="종목" style={{ ...card, flex: '1 1 300px' }}>
       <h2 style={h2}>종목</h2>
       <form onSubmit={e => { e.preventDefault(); onSubmit() }} style={{ display: 'flex', gap: SP.sm }}>
-        <label htmlFor="trade-symbol" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>종목 코드 또는 티커</label>
+        <label htmlFor="trade-symbol" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>종목 코드 또는 티커</label>
         <input id="trade-symbol" value={symbolInput} onChange={e => onSymbolInput(e.target.value)} placeholder="005930 또는 AAPL" autoComplete="off" spellCheck={false} style={input} />
-        <button type="submit" style={btn(TK.blue600)}>조회</button>
+        <button type="submit" style={{ ...btn(TK.blue600), flexShrink: 0, whiteSpace: 'nowrap' }}>조회</button>
       </form>
       {error && <p role="alert" style={{ margin: 0, fontSize: FS.tiny, color: TK.orange400 }}>{error}</p>}
       {!quote && !error && <p style={{ margin: 0, fontSize: FS.tiny, color: TK.sub }}>종목 코드(6자리)나 미국 티커를 넣거나, 오른쪽 보유 종목에서 골라 주세요.</p>}
